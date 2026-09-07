@@ -740,6 +740,13 @@
   function render() {
     if (idx >= data.modules.length) {
       if (streaming) {
+        if (data.choices && data.choices.length) {
+          streamAwaiting = false;
+          showChoices();
+          syncCgToggle();
+          refreshNav();
+          return;
+        }
         streamAwaiting = true;
         hideChoices(false);
         setPlayHint();
@@ -846,7 +853,10 @@
       return;
     }
     /* 已在选项（或流式等待新句）：禁止继续前进叠 idx */
-    if (idx >= data.modules.length) return;
+    if (idx >= data.modules.length) {
+      if (streaming && data.choices && data.choices.length) showChoices();
+      return;
+    }
     idx++;
     render();
   }
@@ -987,26 +997,33 @@
       target.closest('#gal-phone-fab') ||
       target.closest('#tq-phone') ||
       target.closest('.nav') ||
-      target.closest('#choices button') ||
-      target.closest('#choices .choices-manual') ||
-      target.closest('#choices .choices-manual__input') ||
+      target.closest('#choices') ||
       target.closest('#toast') ||
       target.closest('#tq-confirm') ||
       target.closest('#tq-api-error')
     );
   }
 
+  var lastTapAt = 0;
+
   /**
    * GAL / CG：画面左侧 1/3 后退，右侧 2/3 前进
    */
   function handleTapNav(e) {
+    if (e && e.pointerType && e.button != null && e.button !== 0) return;
     if (isBlockingOverlayOpen()) return;
     if (isTapChrome(e.target)) return;
+    var now = Date.now();
+    if (now - lastTapAt < 280) return;
+    lastTapAt = now;
     var stage = $('stage');
     if (!stage) return;
     var rect = stage.getBoundingClientRect();
     if (rect.width <= 0) return;
-    var ratio = (e.clientX - rect.left) / rect.width;
+    var x = e.clientX;
+    if (x == null && e.changedTouches && e.changedTouches[0]) x = e.changedTouches[0].clientX;
+    if (x == null) return;
+    var ratio = (x - rect.left) / rect.width;
     if (autoPlay) stopAuto();
     if (ratio < 1 / 3) prev();
     else advance();
@@ -1279,6 +1296,19 @@
     }
   }
 
+  /** 流式过程中补上选项；正文闭合后允许在末句进入下一轮 */
+  function applyStreamMeta(meta) {
+    if (!streaming) return;
+    meta = meta || {};
+    if (Array.isArray(meta.choices)) data.choices = meta.choices;
+    if (idx >= (data.modules || []).length && data.choices && data.choices.length && meta.complete) {
+      streamAwaiting = false;
+      showChoices();
+      syncCgToggle();
+      refreshNav();
+    }
+  }
+
   /**
    * 终局校正：用完整 parseGal 结果替换本轮；保留播放进度。
    * 若流式中从未拿到句子（如旧 Gal），则整轮 loadGal。
@@ -1342,6 +1372,7 @@
     }
     var stageEl = $('stage');
     if (stageEl) {
+      stageEl.addEventListener('pointerup', handleTapNav);
       stageEl.addEventListener('click', handleTapNav);
     }
     document.addEventListener('keydown', function (e) {
@@ -1393,6 +1424,7 @@
     loadGal: loadGal,
     beginStreamRound: beginStreamRound,
     appendStreamModules: appendStreamModules,
+    applyStreamMeta: applyStreamMeta,
     finalizeStreamRound: finalizeStreamRound,
     abortStreamRound: abortStreamRound,
     paintBG: paintBG,

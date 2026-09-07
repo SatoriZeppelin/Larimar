@@ -6,6 +6,7 @@
   var appBusy = false;
   var appLabel = '';
   var genEl = null;
+  var pendingChoice = '';
 
   function genRoot() {
     if (!genEl) genEl = document.getElementById('gal-generating');
@@ -92,7 +93,12 @@
   }
 
   async function runGenerate(userText) {
-    if (busy) return;
+    if (busy) {
+      pendingChoice = userText || pendingChoice;
+      toast('正在收尾本轮…');
+      return;
+    }
+    pendingChoice = '';
     setBusy(true);
     var emitted = 0;
     var choiceCb = function (c) {
@@ -119,6 +125,12 @@
               if (mods.length > emitted) {
                 window.天青_stage.appendStreamModules(mods.slice(emitted));
                 emitted = mods.length;
+              }
+              if (window.天青_stage.applyStreamMeta) {
+                window.天青_stage.applyStreamMeta({
+                  choices: (partial && partial.choices) || [],
+                  complete: !!(partial && partial.complete),
+                });
               }
             }
           : undefined,
@@ -151,6 +163,11 @@
       }
     } finally {
       setBusy(false);
+      if (pendingChoice) {
+        var next = pendingChoice;
+        pendingChoice = '';
+        runGenerate(next);
+      }
     }
   }
 

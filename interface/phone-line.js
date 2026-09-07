@@ -374,6 +374,23 @@
     var time = pad2(stamp.h) + ':' + pad2(stamp.m);
     var who = m.me ? '制作人' : m.name || (chat && chat.name) || '天青';
     var body = '';
+    if (m.type === 'call') {
+      var kind = String(m.kind || '视频通话').trim() || '视频通话';
+      var dur = String(m.duration || '').trim();
+      if (m.outcome === 'hungup' && !kind) kind = '已被对方挂断';
+      var head = dur ? '<call|' + kind + '|' + dur + '>' : '<call|' + kind + '>';
+      var talk = (m.lines || [])
+        .map(function (line) {
+          if (!line || !line.text) return '';
+          var n = line.me ? '制作人' : line.name || '天青';
+          var body = String(line.text).replace(/\s+/g, ' ').trim();
+          if (line.expr) return '<' + n + '|' + line.expr + '|' + body + '>';
+          return '<' + n + '|' + body + '|' + time + '>';
+        })
+        .filter(Boolean)
+        .join('\n');
+      return talk ? head + '\n' + talk : head;
+    }
     if (m.type === 'sticker') body = String(m.sticker || '').trim();
     else body = String(m.text || '').replace(/\s+/g, ' ').trim();
     if (!body) body = '（空）';
@@ -519,6 +536,10 @@
   }
 
   function msgPreview(m) {
+    if (m && m.type === 'call') {
+      var kind = (m.kind || '视频通话').trim() || '视频通话';
+      return m.duration ? kind + ' ' + m.duration : kind;
+    }
     if (m && m.type === 'sticker') return '[表情]';
     return m && m.text ? m.text : '';
   }
@@ -547,7 +568,34 @@
     return '第' + day + '天' + (wd ? ' ' + wd : '');
   }
 
+  function callPhoneSvg() {
+    return (
+      '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+      '<path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 00-1.01.24l-1.57 1.57c-2.83-1.44-5.15-3.75-6.59-6.59l1.57-1.57a.977.977 0 00.24-1.01A11.36 11.36 0 008.62 4.1a.977.977 0 00-1-.74V2.01C7.62 1.45 7.17 1 6.61 1 3.56 1 1.1 3.56 1.1 6.61c0 10.04 8.15 18.19 18.19 18.19 3.05 0 5.61-2.46 5.61-5.51v-1.36a.977.977 0 00-.9-1.01z"/>' +
+      '</svg>'
+    );
+  }
+
   function bubbleHtml(m) {
+    if (m.type === 'call') {
+      var missed = m.outcome === 'hungup' || m.kind === '已被对方挂断';
+      var dur = missed ? '' : m.duration || '';
+      return (
+        '<div class="tq-line__bubble tq-line__bubble--call' +
+        (missed ? ' is-missed' : '') +
+        '">' +
+        '<span class="tq-line__call-rec-icon">' +
+        callPhoneSvg() +
+        '</span>' +
+        '<span class="tq-line__call-rec-label">' +
+        esc(m.kind || '视频通话') +
+        '</span>' +
+        (dur
+          ? '<span class="tq-line__call-rec-dur">' + esc(dur) + '</span>'
+          : '') +
+        '</div>'
+      );
+    }
     if (m.type === 'sticker') {
       var url = stickerUrl(m.sticker);
       if (!url) return '<div class="tq-line__bubble tq-line__bubble--missing">[表情]</div>';
@@ -690,6 +738,11 @@
     if (profileBtn) {
       profileBtn.hidden = isGroup;
       profileBtn.disabled = isGroup;
+    }
+    var callBtn = tools.querySelector('[data-line-tool="call"]');
+    if (callBtn) {
+      callBtn.hidden = isGroup;
+      callBtn.disabled = isGroup;
     }
   }
 
@@ -871,10 +924,31 @@
         chat.type === 'group' && !m.me
           ? '<span class="tq-line__bubble-name">' + esc(who) + '</span>'
           : '';
+      var transcriptHtml = '';
+      if (m.type === 'call' && m.lines && m.lines.length) {
+        transcriptHtml =
+          '<div class="tq-line__call-transcript">' +
+          m.lines
+            .map(function (line) {
+              var n = line.me ? '制作人' : line.name || chat.name || '天青';
+              return (
+                '<span class="tq-line__call-transcript-line' +
+                (line.me ? ' is-me' : '') +
+                '">' +
+                esc(n) +
+                '：' +
+                esc(line.text) +
+                '</span>'
+              );
+            })
+            .join('') +
+          '</div>';
+      }
       html +=
         '<div class="tq-line__msg' +
         (m.me ? ' is-me' : '') +
         (m.type === 'sticker' ? ' is-sticker' : '') +
+        (m.type === 'call' ? ' is-call' : '') +
         (m.me && m.sendStatus === 'sending' ? ' is-sending' : '') +
         '" data-msg-i="' +
         msgIndex +
@@ -888,7 +962,9 @@
         nameHtml +
         '<div class="tq-line__bubble-row">' +
         msgRowHtml(m, chat.messages, msgIndex) +
-        '</div></div></div>';
+        '</div>' +
+        transcriptHtml +
+        '</div></div>';
     });
     msgs.innerHTML = html;
     msgs.scrollTop = msgs.scrollHeight;
@@ -1070,7 +1146,42 @@
       readGameParts: readGameParts,
       tqAvatar: tqAvatar,
       onCallConnect: function (chat) {
-        console.info('[LINE] 通话连接钩子待实现', chat && chat.name);
+        if (!chat || chat.type === 'group') {
+          var tools = window.天青_phone_line_tools;
+          if (tools && tools.onCallFailed) tools.onCallFailed();
+          return;
+        }
+        var gen = window.天青_phone_line_generate;
+        var tools = window.天青_phone_line_tools;
+        if (!gen || typeof gen.generateCall !== 'function') {
+          console.warn('[LINE] 通话生成模块未加载');
+          if (tools && tools.onCallFailed) tools.onCallFailed();
+          return;
+        }
+        gen
+          .generateCall(chat.id)
+          .then(function (result) {
+            if (result && result.cancelled) return;
+            if (!result || result.formatError || result.discarded) {
+              if (tools && tools.onCallFailed) tools.onCallFailed();
+              return;
+            }
+            if (tools && tools.onCallGenerated) tools.onCallGenerated(result);
+          })
+          .catch(function (err) {
+            var api = window.天青_api;
+            if (api && typeof api.isAbortError === 'function' && api.isAbortError(err)) return;
+            if (tools && tools.onCallFailed) tools.onCallFailed();
+          });
+      },
+      onCallHangup: function (info) {
+        var gen = window.天青_phone_line_generate;
+        if (gen && typeof gen.cancelCallGenerate === 'function') {
+          gen.cancelCallGenerate();
+        }
+        if (info && info.incoming && !info.hadRecord) {
+          appendIncomingHungup(info.chatId);
+        }
       },
       openChatAtMessage: openChatAtMessage,
     });
@@ -1185,6 +1296,47 @@
     return view === 'room';
   }
 
+  function appendIncomingHungup(chatId) {
+    chatId = chatId || activeChatId || 'tianqing';
+    var store = loadStore();
+    var chat = store.chats && store.chats[chatId];
+    var g = readGameParts();
+    var msg = {
+      me: false,
+      name: (chat && chat.name) || '天青',
+      type: 'call',
+      kind: '已被对方挂断',
+      outcome: 'hungup',
+      duration: '',
+      lines: [],
+      text: '已被对方挂断',
+      day: g.day,
+      h: g.h,
+      m: g.m,
+      sendStatus: 'sent',
+    };
+    pushInboundMessage(chatId, msg);
+  }
+
+  function offerIncomingCall(chatId) {
+    chatId = chatId || 'tianqing';
+    var phone = window.天青_phone;
+    if (phone) {
+      if (typeof phone.isOpen === 'function' && !phone.isOpen() && typeof phone.open === 'function') {
+        phone.open();
+      }
+      var sheet = document.querySelector('.tq-line[data-app-sheet="line"]');
+      if ((!sheet || !sheet.classList.contains('is-open')) && typeof phone.openApp === 'function') {
+        phone.openApp('line');
+      }
+    }
+    openChat(chatId, { skipFocus: true });
+    var tools = window.天青_phone_line_tools;
+    if (tools && typeof tools.showIncomingCall === 'function') {
+      tools.showIncomingCall();
+    }
+  }
+
   window.天青_phone_line = {
     sheetHtml: sheetHtml,
     onOpen: onOpen,
@@ -1194,6 +1346,7 @@
     getTotalUnread: getTotalUnread,
     refreshBadges: refreshBadges,
     appendInboundMessages: appendInboundMessages,
+    pushInboundMessage: pushInboundMessage,
     trimToMainMsgIndex: trimToMainMsgIndex,
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,
     /** 私聊 · 填充 {{line_recent_message}}（最近 20 条，双方） */
@@ -1205,6 +1358,7 @@
     renderRoomIfActive: renderRoomIfActive,
     readGameParts: readGameParts,
     requestDmReply: requestDmReply,
+    offerIncomingCall: offerIncomingCall,
   };
 
   setTimeout(refreshBadges, 0);

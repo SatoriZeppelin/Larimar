@@ -180,6 +180,7 @@
       badge.classList.toggle('is-on', !!cfg.enabled);
       badge.classList.toggle('is-off', !cfg.enabled);
     }
+    card.classList.toggle('is-off', cfg.enabled === false);
     fillRouteSelects();
     return cfg;
   }
@@ -251,7 +252,7 @@
     num.addEventListener('change', fromNum);
   }
 
-  function cardHtml(p, expanded) {
+  function cardHtml(p, expanded, index, total) {
     var id = p.id;
     var protocol = p.protocol || 'openai';
     var ph =
@@ -262,42 +263,65 @@
           : 'https://api.openai.com/v1';
     var sub = [p.model, hostOf(p.baseUrl)].filter(Boolean).join(' · ') || '未配置';
     var adv = !!advancedOpen[id];
+    var only = total <= 1;
     return (
-      '<article class="api-profile-card' +
-      (expanded ? ' is-expanded' : '') +
-      (p.enabled === false ? ' is-disabled' : '') +
+      '<article class="api-profile-card regex-card' +
+      (expanded ? ' is-expanded is-open' : '') +
+      (p.enabled === false ? ' is-off' : '') +
       '" data-id="' +
       esc(id) +
       '">' +
-      '<header class="api-card-head">' +
+      '<header class="api-card-head regex-card-top">' +
       '<button type="button" class="api-card-toggle" data-act="toggle" aria-expanded="' +
       (expanded ? 'true' : 'false') +
       '" title="展开/折叠">' +
-      '<span class="api-card-chevron" aria-hidden="true"></span>' +
+      '<span class="api-card-chevron" aria-hidden="true">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>' +
+      '</span>' +
       '</button>' +
-      '<div class="api-card-head-main" data-act="toggle">' +
-      '<div class="api-card-title-row">' +
-      '<span class="api-card-title">' +
+      '<button type="button" class="api-card-head-main regex-card-hit" data-act="toggle" aria-expanded="' +
+      (expanded ? 'true' : 'false') +
+      '">' +
+      '<div class="regex-card-main">' +
+      '<div class="api-card-title-row regex-card-title-row">' +
+      '<span class="api-card-title regex-card-title">' +
       esc(p.name) +
       '</span>' +
-      '<span class="api-badge api-badge-enabled ' +
-      (p.enabled !== false ? 'is-on' : 'is-off') +
+      '<span class="api-badge api-badge-enabled regex-place ' +
+      (p.enabled !== false ? 'is-on is-constant' : 'is-off') +
       '">' +
       (p.enabled !== false ? '已启用' : '已禁用') +
       '</span>' +
       '</div>' +
-      '<div class="api-card-sub">' +
+      '<div class="api-card-sub regex-card-preview">' +
       esc(sub) +
       '</div>' +
       '</div>' +
-      '<div class="api-card-actions">' +
-      '<button type="button" class="api-icon-btn" data-act="up" title="上移">↑</button>' +
-      '<button type="button" class="api-icon-btn" data-act="down" title="下移">↓</button>' +
-      '<button type="button" class="api-icon-btn" data-act="dup" title="复制">复</button>' +
-      '<button type="button" class="api-icon-btn api-icon-danger" data-act="del" title="删除">×</button>' +
+      '</button>' +
+      '<div class="api-card-actions regex-card-side">' +
+      '<div class="preset-move">' +
+      '<button type="button" class="preset-icon-btn" data-act="up" title="上移" aria-label="上移"' +
+      (index === 0 ? ' disabled' : '') +
+      '>' +
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 14 12 8 18 14"/></svg>' +
+      '</button>' +
+      '<button type="button" class="preset-icon-btn" data-act="down" title="下移" aria-label="下移"' +
+      (index >= total - 1 ? ' disabled' : '') +
+      '>' +
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 10 12 16 18 10"/></svg>' +
+      '</button>' +
+      '</div>' +
+      '<button type="button" class="preset-icon-btn char-wb-dup-btn" data-act="dup" title="复制" aria-label="复制">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>' +
+      '</button>' +
+      '<button type="button" class="preset-icon-btn char-wb-delete-btn" data-act="del" title="删除" aria-label="删除"' +
+      (only ? ' disabled' : '') +
+      '>' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>' +
+      '</button>' +
       '</div>' +
       '</header>' +
-      '<div class="api-card-body"' +
+      '<div class="api-card-body regex-card-body"' +
       (expanded ? '' : ' hidden') +
       '>' +
       '<div class="api-card-fields">' +
@@ -587,8 +611,8 @@
       expandedIds[st.activeProfileId] = true;
     }
     list.innerHTML = profiles
-      .map(function (p) {
-        return cardHtml(p, !!expandedIds[p.id]);
+      .map(function (p, i) {
+        return cardHtml(p, !!expandedIds[p.id], i, profiles.length);
       })
       .join('');
     list.querySelectorAll('.api-profile-card').forEach(wireCard);

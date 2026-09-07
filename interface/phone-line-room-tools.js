@@ -6,6 +6,13 @@
   var ctx = null;
   var openOverlay = '';
   var searchScope = 'room'; /* room | all */
+  var callPhase = 'idle'; /* idle | ringing | connected */
+  var callDirection = ''; /* in | out */
+  var callHadRecord = false;
+  var callTimerId = null;
+  var callTick = 0;
+  var callLines = [];
+  var callLineIdx = 0;
 
   var DEFAULT_PROFILE = {
     gender: '女',
@@ -37,14 +44,92 @@
   function msgText(m) {
     if (!m) return '';
     if (m.type === 'sticker') return '[表情] ' + (m.sticker || '');
+    if (m.type === 'call') {
+      var kind = (m.kind || '视频通话').trim() || '视频通话';
+      var head = m.duration ? kind + ' ' + m.duration : kind;
+      var talk = (m.lines || [])
+        .map(function (line) {
+          if (!line || !line.text) return '';
+          var n = line.me ? '制作人' : line.name || '';
+          return n ? n + '：' + line.text : String(line.text);
+        })
+        .filter(Boolean)
+        .join(' ');
+      return talk ? head + ' ' + talk : head;
+    }
     return m.text || '';
   }
 
+  function stopCallTimer() {
+    if (callTimerId) {
+      clearInterval(callTimerId);
+      callTimerId = null;
+    }
+  }
+
+  function formatInCallClock(sec) {
+    sec = Math.max(0, parseInt(sec, 10) || 0);
+    var min = Math.floor(sec / 60);
+    var s = sec % 60;
+    return (min < 10 ? '0' + min : String(min)) + ':' + (s < 10 ? '0' + s : String(s));
+  }
+
+  function updateCallStatus(text) {
+    ['tq-line-call-status', 'tq-line-call-gal-status'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.textContent = text || '';
+    });
+  }
+
+  function hideCallGal() {
+    callLines = [];
+    callLineIdx = 0;
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.remove('is-gal');
+    var gal = $('tq-line-call-gal');
+    if (gal) gal.hidden = true;
+    var text = $('tq-line-call-gal-text');
+    if (text) text.textContent = '';
+    var sprite = $('tq-line-call-sprite');
+    if (sprite) sprite.removeAttribute('src');
+  }
+
+  function resetCallUi() {
+    stopCallTimer();
+    callPhase = 'ringing';
+    callTick = 0;
+    hideCallGal();
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.remove('is-connected', 'is-ended', 'is-outgoing');
+    updateCallStatus('正在呼叫…');
+  }
+
   function closeOverlay() {
+    var leavingCall = openOverlay === 'call';
+    var hangupInfo = null;
+    if (leavingCall) {
+      var chat = activeChat();
+      hangupInfo = {
+        incoming: callDirection === 'in',
+        hadRecord: !!callHadRecord,
+        phase: callPhase,
+        chatId: chat && chat.id,
+      };
+    }
+    stopCallTimer();
+    callPhase = 'idle';
+    callDirection = '';
+    callHadRecord = false;
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.remove('is-connected', 'is-ended', 'is-outgoing', 'is-gal');
+    hideCallGal();
     openOverlay = '';
     document.querySelectorAll('.tq-line__overlay').forEach(function (el) {
       el.hidden = true;
     });
+    if (hangupInfo && ctx && typeof ctx.onCallHangup === 'function') {
+      ctx.onCallHangup(hangupInfo);
+    }
   }
 
   function searchHint() {
@@ -53,7 +138,8 @@
     return '输入关键字查找与 ' + ctx.esc((chat && chat.name) || '对方') + ' 的聊天';
   }
 
-  function showOverlay(name) {
+  function showOverlay(name, opts) {
+    opts = opts || {};
     var nextScope = name === 'search-all' ? 'all' : 'room';
     if (name === 'search-all') name = 'search';
     if (name === 'profile') {
@@ -80,7 +166,12 @@
     }
     if (name === 'calendar') renderCalendar();
     if (name === 'profile') renderProfile();
-    if (name === 'call') renderCall();
+    if (name === 'call') {
+      resetCallUi();
+      renderCall();
+      if (opts.incoming) startIncomingCall();
+      else startOutgoingCall();
+    }
   }
 
   function scrollToMsg(index) {
@@ -259,10 +350,175 @@
     if (name) name.textContent = p.name;
   }
 
-  function onConnectCall() {
-    if (ctx && ctx.onCallConnect) ctx.onCallConnect(activeChat());
+  function startCallTimer() {
+    stopCallTimer();
+    callTick = 0;
+    updateCallStatus('通话中 ' + formatInCallClock(0));
+    callTimerId = setInterval(function () {
+      callTick += 1;
+      if (callPhase !== 'connected') return;
+      updateCallStatus('通话中 ' + formatInCallClock(callTick));
+    }, 1000);
+  }
+
+  function startIncomingCall() {
+    callDirection = 'in';
+    callHadRecord = false;
+    callPhase = 'ringing';
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.remove('is-outgoing', 'is-connected', 'is-ended');
+    updateCallStatus('正在呼叫…');
+  }
+
+  function startOutgoingCall() {
+    var chat = activeChat();
+    if (!chat || chat.type === 'group') return;
+    callDirection = 'out';
+    callHadRecord = false;
+    callPhase = 'outgoing';
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) {
+      callEl.classList.add('is-outgoing');
+      callEl.classList.remove('is-connected', 'is-ended');
+    }
+    updateCallStatus('正在呼叫…');
+    if (ctx && ctx.onCallConnect) ctx.onCallConnect(chat);
     else console.info('[LINE] 通话连接钩子待实现');
-    closeOverlay();
+  }
+
+  function setCallConnected() {
+    callPhase = 'connected';
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) {
+      callEl.classList.add('is-connected');
+      callEl.classList.remove('is-ended');
+    }
+    startCallTimer();
+  }
+
+  function resolveCallSprite(expr) {
+    var map = window.天青_expressions || {};
+    if (expr && map[expr]) return map[expr];
+    return map['微笑'] || map['疑问'] || '';
+  }
+
+  function resolveCallBg() {
+    var map = window.天青_backgrounds || {};
+    var band = '白日';
+    try {
+      if (window.天青_state && typeof window.天青_state.getTimeBand === 'function') {
+        band = window.天青_state.getTimeBand() || '白日';
+      }
+    } catch (e) {}
+    return map['宿舍·' + band] || map['宿舍·白日'] || map['宿舍·夜晚'] || '';
+  }
+
+  function paintCallLine(i) {
+    var line = callLines[i];
+    if (!line) return;
+    var sprite = $('tq-line-call-sprite');
+    var speaker = $('tq-line-call-gal-speaker');
+    var text = $('tq-line-call-gal-text');
+    var hint = $('tq-line-call-gal-hint');
+    if (!line.me) {
+      var url = resolveCallSprite(line.expr);
+      if (sprite && url) sprite.src = url;
+    }
+    if (speaker) {
+      speaker.textContent = line.me ? '制作人' : line.name || '天青';
+      speaker.classList.toggle('is-me', !!line.me);
+    }
+    if (text) {
+      text.textContent = line.text || '';
+      text.classList.toggle('is-me', !!line.me);
+    }
+    if (hint) {
+      var last = i >= callLines.length - 1;
+      hint.hidden = last;
+      hint.textContent = last ? '' : '▼ 点击继续';
+    }
+  }
+
+  function advanceCallLine() {
+    if (callPhase !== 'connected' || !callLines.length) return;
+    if (callLineIdx >= callLines.length - 1) return;
+    callLineIdx += 1;
+    paintCallLine(callLineIdx);
+  }
+
+  function enterCallGal(lines) {
+    callLines = (lines || []).filter(function (line) {
+      return line && String(line.text || '').trim();
+    });
+    callLineIdx = 0;
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.add('is-gal', 'is-connected');
+    var gal = $('tq-line-call-gal');
+    if (gal) gal.hidden = false;
+    var bg = $('tq-line-call-gal-bg');
+    var bgUrl = resolveCallBg();
+    if (bg) {
+      bg.style.backgroundImage = bgUrl ? 'url("' + bgUrl + '")' : '';
+    }
+    var sprite = $('tq-line-call-sprite');
+    var firstExpr = '';
+    callLines.forEach(function (line) {
+      if (!firstExpr && line && !line.me && line.expr) firstExpr = line.expr;
+    });
+    var url = resolveCallSprite(firstExpr);
+    if (sprite && url) sprite.src = url;
+    if (callLines.length) paintCallLine(0);
+  }
+
+  function onCallGenerated(result) {
+    if (openOverlay !== 'call' || callPhase === 'idle') return;
+    callHadRecord = true;
+    var msg = result && result.items && result.items[0];
+    var lines = (msg && msg.lines) || [];
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) {
+      callEl.classList.add('is-connected');
+      if (callDirection === 'out') callEl.classList.add('is-outgoing');
+      callEl.classList.remove('is-ended');
+    }
+    callPhase = 'connected';
+    if (lines.length) enterCallGal(lines);
+    var sec = msg && msg.durationSec;
+    if (typeof sec === 'number' && sec > 0) {
+      callTick = sec;
+      stopCallTimer();
+      updateCallStatus('通话中 ' + formatInCallClock(sec));
+    } else {
+      startCallTimer();
+    }
+  }
+
+  function onCallFailed() {
+    if (openOverlay !== 'call') return;
+    stopCallTimer();
+    hideCallGal();
+    var callEl = $('tq-line-overlay-call');
+    var wasOutgoing = !!(callEl && callEl.classList.contains('is-outgoing'));
+    if (wasOutgoing) {
+      callPhase = 'outgoing';
+      if (callEl) {
+        callEl.classList.add('is-outgoing');
+        callEl.classList.remove('is-connected', 'is-ended');
+      }
+    } else {
+      callPhase = 'ringing';
+      if (callEl) callEl.classList.remove('is-connected', 'is-ended', 'is-outgoing');
+    }
+    updateCallStatus('无法接通');
+  }
+
+  function onConnectCall() {
+    var chat = activeChat();
+    if (!chat || chat.type === 'group') return;
+    if (callPhase === 'connected' || callPhase === 'outgoing') return;
+    setCallConnected();
+    if (ctx && ctx.onCallConnect) ctx.onCallConnect(chat);
+    else console.info('[LINE] 通话连接钩子待实现');
   }
 
   function overlaysHtml() {
@@ -279,7 +535,17 @@
       '<div class="tq-line__call-main">' +
       '<img class="tq-line__call-avatar" id="tq-line-call-avatar" alt="" />' +
       '<div class="tq-line__call-name" id="tq-line-call-name">天青</div>' +
-      '<div class="tq-line__call-status">正在呼叫…</div></div>' +
+      '<div class="tq-line__call-status" id="tq-line-call-status">正在呼叫…</div></div>' +
+      '<div class="tq-line__call-gal" id="tq-line-call-gal" hidden data-line-call-advance>' +
+      '<div class="tq-line__call-gal-bg" id="tq-line-call-gal-bg"></div>' +
+      '<div class="tq-line__call-gal-sprites">' +
+      '<img class="tq-line__call-gal-sprite" id="tq-line-call-sprite" alt="" draggable="false" /></div>' +
+      '<div class="tq-line__call-gal-hud">' +
+      '<div class="tq-line__call-gal-status" id="tq-line-call-gal-status">通话中 00:00</div></div>' +
+      '<div class="tq-line__call-gal-dlg">' +
+      '<div class="tq-line__call-gal-speaker" id="tq-line-call-gal-speaker">天青</div>' +
+      '<div class="tq-line__call-gal-text" id="tq-line-call-gal-text"></div>' +
+      '<div class="tq-line__call-gal-hint" id="tq-line-call-gal-hint">▼ 点击继续</div></div></div>' +
       '<div class="tq-line__call-actions">' +
       '<button type="button" class="tq-line__call-btn tq-line__call-btn--hangup" data-line-call-hangup aria-label="挂断">' +
       '<svg class="tq-line__call-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
@@ -341,6 +607,12 @@
         onConnectCall();
         return;
       }
+      if (e.target.closest('[data-line-call-advance]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        advanceCallLine();
+        return;
+      }
       var hit = e.target.closest('[data-line-search-hit]');
       if (hit) {
         e.preventDefault();
@@ -383,6 +655,14 @@
     bind: bind,
     closeOverlay: closeOverlay,
     scrollToMsg: scrollToMsg,
+    onCallGenerated: onCallGenerated,
+    onCallFailed: onCallFailed,
+    showIncomingCall: function () {
+      showOverlay('call', { incoming: true });
+    },
+    isCallOpen: function () {
+      return openOverlay === 'call';
+    },
     isOpen: function () {
       return !!openOverlay;
     },

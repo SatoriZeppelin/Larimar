@@ -6,6 +6,8 @@
 (function () {
   var generating = false;
   var STICKER_NAMES = null;
+  var callGenId = 0;
+  var callAbort = null;
 
   function toast(msg) {
     if (window.天青_settings && window.天青_settings.toast) {
@@ -95,15 +97,16 @@
     return parts.join(' ');
   }
 
-  /** 填充 LINE 提示词占位符（仅私聊）；并确保带上当前游戏时间 */
+  /** 填充 LINE / 通话提示词占位符（仅私聊）；并确保带上当前游戏时间 */
   function fillLinePrompt(chat, opts) {
     opts = opts || {};
     var hookText = String(opts.hook || '').trim();
+    var appId = opts.appId || 'line';
     var phoneSys = window.天青_settings_phone_sys;
     var tpl =
-      phoneSys && typeof phoneSys.getPrompt === 'function' ? phoneSys.getPrompt('line') : '';
+      phoneSys && typeof phoneSys.getPrompt === 'function' ? phoneSys.getPrompt(appId) : '';
     if (!tpl) {
-      console.warn('[LINE] 未找到系统设置 · 手机 · LINE 提示词');
+      console.warn('[LINE] 未找到系统设置 · 手机 · ' + appId + ' 提示词');
       return '';
     }
     var lineApi = getLineApi();
@@ -151,6 +154,8 @@
         .replace(/#.*$/, '')
         .trim();
       var timeStr = String(m[3] || '').trim();
+      var whoLower = who.toLowerCase();
+      if (whoLower === 'line_calling' || whoLower === '/line_calling') continue;
       if (!who || !content) continue;
       var h = 0;
       var min = 0;
@@ -189,6 +194,134 @@
       }
     }
     return items;
+  }
+
+  function hasLineCalling(raw) {
+    return /<line_calling\b/i.test(String(raw == null ? '' : raw));
+  }
+
+  function scheduleIncomingCall(chatId, itemCount) {
+    var delay = Math.max(0, (itemCount || 0) * 420) + 360;
+    setTimeout(function () {
+      var tools = window.天青_phone_line_tools;
+      if (tools && typeof tools.isCallOpen === 'function' && tools.isCallOpen()) return;
+      var lineApi = getLineApi();
+      if (lineApi && typeof lineApi.offerIncomingCall === 'function') {
+        lineApi.offerIncomingCall(chatId);
+      }
+    }, delay);
+  }
+
+  function formatCallDuration(sec) {
+    sec = Math.max(0, parseInt(sec, 10) || 0);
+    var min = Math.floor(sec / 60);
+    var s = sec % 60;
+    return min + ':' + pad2(s);
+  }
+
+  function parseDurationToken(s) {
+    var t = String(s || '').trim();
+    if (!t) return null;
+    var hm = t.match(/^(\d{1,3})\s*[:：]\s*(\d{1,2})$/);
+    if (hm) {
+      var min = parseInt(hm[1], 10) || 0;
+      var sec = Math.max(0, Math.min(59, parseInt(hm[2], 10) || 0));
+      var total = min * 60 + sec;
+      return { label: formatCallDuration(total), sec: total };
+    }
+    var cn = t.match(/^(\d{1,3})\s*分\s*(\d{1,2})\s*秒?$/);
+    if (cn) {
+      var min2 = parseInt(cn[1], 10) || 0;
+      var sec2 = Math.max(0, Math.min(59, parseInt(cn[2], 10) || 0));
+      var total2 = min2 * 60 + sec2;
+      return { label: formatCallDuration(total2), sec: total2 };
+    }
+    var onlySec = t.match(/^(\d{1,4})\s*秒$/);
+    if (onlySec) {
+      var total3 = parseInt(onlySec[1], 10) || 0;
+      return { label: formatCallDuration(total3), sec: total3 };
+    }
+    return null;
+  }
+
+  /**
+   * 解析 <line_call>：<天青|表情|台词>
+   * @returns {{msg: object, lines: Array}|null}
+   */
+  function parseLineCall(raw, fallbackDay) {
+    var text = String(raw == null ? '' : raw);
+    var block = text.match(/<line_call\b[^>]*>([\s\S]*?)<\/line_call>/i);
+    var body = block ? block[1] : '';
+    if (!body) return null;
+    var day = fallbackDay != null ? fallbackDay : 1;
+    var user = resolveUserName();
+    var kind = '视频通话';
+    var duration = { label: '', sec: 0 };
+    var lines = [];
+    var re = /<\s*([^|>\n]+)\s*\|\s*([^|>\n]*?)\s*(?:\|\s*([^|>\n]*?))?\s*>/g;
+    var m;
+    while ((m = re.exec(body))) {
+      var who = String(m[1] || '').trim();
+      var a = String(m[2] || '')
+        .replace(/#.*$/, '')
+        .trim();
+      var b = String(m[3] || '')
+        .replace(/#.*$/, '')
+        .trim();
+      var whoLower = who.toLowerCase();
+      if (whoLower === 'call' || who === '语音通话' || who === '视频通话' || whoLower === 'line_call') {
+        if (b) {
+          if (a) kind = a;
+          var dur = parseDurationToken(b);
+          if (dur) duration = dur;
+        } else {
+          var durOnly = parseDurationToken(a);
+          if (durOnly) duration = durOnly;
+          else if (a) kind = a;
+        }
+        continue;
+      }
+      if (!who) continue;
+      var expr = '';
+      var lineText = '';
+      var looksTime = /^\d{1,2}:\d{2}$/.test(b);
+      if (b && !looksTime) {
+        expr = a;
+        lineText = b;
+      } else {
+        lineText = a;
+      }
+      if (!lineText) continue;
+      var isMe = who === '制作人' || who === user || who === '我';
+      lines.push({
+        name: isMe ? '制作人' : who,
+        text: lineText,
+        expr: expr,
+        me: isMe,
+      });
+    }
+    if (!lines.length) return null;
+    if (!duration.sec) {
+      duration.sec = Math.max(15, Math.min(600, lines.length * 4));
+      duration.label = formatCallDuration(duration.sec);
+    }
+    if (!duration.label) duration.label = formatCallDuration(duration.sec);
+    var g = lineApiReadGame();
+    var msg = {
+      me: false,
+      name: '天青',
+      type: 'call',
+      kind: kind || '视频通话',
+      duration: duration.label,
+      durationSec: duration.sec,
+      lines: lines,
+      text: (kind || '视频通话') + ' ' + duration.label,
+      day: day,
+      h: g.h,
+      m: g.m,
+      sendStatus: 'sent',
+    };
+    return { msg: msg, lines: lines };
   }
 
   function lineApiReadGame() {
@@ -288,11 +421,12 @@
         return result;
       }
       var api = window.天青_api;
+      var calling = hasLineCalling(raw);
       if (
         !api ||
         !api.hasXmlPair ||
         !api.hasXmlPair(raw, 'line_message') ||
-        !items.length
+        (!items.length && !calling)
       ) {
         if (api && api.reportFormatError) {
           api.reportFormatError('LINE', '<line_message>…</line_message>', raw);
@@ -309,7 +443,8 @@
         if (it.day == null) it.day = g.day;
       });
       appendInboundMessages(chatId, items, bindIndex);
-      result = { raw: raw, items: items };
+      if (calling) scheduleIncomingCall(chatId, items.length);
+      result = { raw: raw, items: items, calling: calling };
       return result;
     } catch (err) {
       console.error('[LINE] 生成失败', err);
@@ -411,11 +546,12 @@
         return result;
       }
       var api = window.天青_api;
+      var calling = hasLineCalling(raw);
       if (
         !api ||
         !api.hasXmlPair ||
         !api.hasXmlPair(raw, 'line_message') ||
-        !items.length
+        (!items.length && !calling)
       ) {
         if (api && api.reportFormatError) {
           api.reportFormatError('LINE', '<line_message>…</line_message>', raw);
@@ -431,7 +567,8 @@
         if (it.day == null) it.day = g.day;
       });
       appendInboundMessages(chatId, items, bindIndex);
-      result = { raw: raw, items: items };
+      if (calling) scheduleIncomingCall(chatId, items.length);
+      result = { raw: raw, items: items, calling: calling };
       return result;
     } catch (err) {
       console.error('[LINE] 钩子生成失败', err);
@@ -447,6 +584,157 @@
     }
   }
 
+  function isAbortError(err) {
+    var api = window.天青_api;
+    if (api && typeof api.isAbortError === 'function') return api.isAbortError(err);
+    if (!err) return false;
+    if (err.name === 'AbortError') return true;
+    return /aborted|The user aborted a request/i.test(String((err && err.message) || err || ''));
+  }
+
+  function isCallStale(genId, ac) {
+    if (genId !== callGenId) return true;
+    if (ac && ac.signal && ac.signal.aborted) return true;
+    return false;
+  }
+
+  function cancelCallGenerate() {
+    callGenId += 1;
+    if (callAbort) {
+      try {
+        callAbort.abort();
+      } catch (e) {}
+      callAbort = null;
+      generating = false;
+    }
+  }
+
+  /**
+   * 私聊通话：生成微信格式语音通话
+   * @param {string} chatId
+   * @returns {Promise<{raw:string,items:Array,cancelled?:boolean}|null>}
+   */
+  async function generateCall(chatId) {
+    if (!chatId) return null;
+    if (generating && !callAbort) {
+      console.warn('[LINE] 正在生成中，跳过通话');
+      toast('正在生成中，请稍后再拨');
+      return null;
+    }
+    cancelCallGenerate();
+
+    var lineApi = getLineApi();
+    if (!lineApi || !lineApi.loadStore) {
+      toast('LINE 模块未就绪');
+      return null;
+    }
+    var store = lineApi.loadStore();
+    var chat = store.chats && store.chats[chatId];
+    if (!chat) {
+      toast('找不到会话');
+      return null;
+    }
+    if (chat.type === 'group') {
+      console.warn('[LINE] generateCall：仅支持天青私聊');
+      return null;
+    }
+    if (!window.天青_prompt_builder || !window.天青_prompt_builder.buildLineChatMessages) {
+      toast('提示词组装模块未加载');
+      return null;
+    }
+    if (!window.天青_api || !window.天青_api.chat) {
+      toast('API 未连接');
+      return null;
+    }
+
+    var bindIndex = getBindIndex();
+    var filled = fillLinePrompt(chat, { appId: 'call' });
+    if (!filled) {
+      toast('LINE 通话提示词为空');
+      return null;
+    }
+
+    var ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var genId = ++callGenId;
+    callAbort = ac;
+    generating = true;
+    var result = null;
+    try {
+      var messages = window.天青_prompt_builder.buildLineChatMessages({
+        linePrompt: filled,
+        scanText: filled,
+        chatId: chatId,
+      });
+      console.info('[LINE] 通话连接 · messages=', messages.length);
+      var raw = await window.天青_api.chat({
+        messages: messages,
+        route: 'line',
+        signal: ac && ac.signal,
+      });
+      if (isCallStale(genId, ac)) {
+        result = { raw: '', items: [], cancelled: true };
+        return result;
+      }
+      if (window.天青_regex && window.天青_regex.applyAiOutput) {
+        raw = window.天青_regex.applyAiOutput(raw);
+      }
+      var g = lineApiReadGame();
+      var parsed = parseLineCall(appParseRaw(raw), g.day);
+      logPhoneAiReply('LINE 通话', raw, parsed ? 'duration=' + parsed.msg.duration : 'parse fail', parsed && parsed.lines);
+      if (isCallStale(genId, ac)) {
+        result = { raw: '', items: [], cancelled: true };
+        return result;
+      }
+      if (bindIndex >= 0 && !bindIndexStillValid(bindIndex)) {
+        console.info('[LINE] 通话：主线已回退，丢弃本轮结果');
+        result = { raw: raw, items: [], discarded: true };
+        return result;
+      }
+      var api = window.天青_api;
+      if (!api || !api.hasXmlPair || !api.hasXmlPair(raw, 'line_call') || !parsed) {
+        if (api && api.reportFormatError) {
+          api.reportFormatError('LINE 通话', '<line_call>…</line_call>', raw);
+        }
+        result = { raw: raw, items: [], formatError: true };
+        return result;
+      }
+      parsed.msg.name = chat.name || '天青';
+      parsed.msg.day = g.day;
+      parsed.msg.h = g.h;
+      parsed.msg.m = g.m;
+      if (isCallStale(genId, ac)) {
+        result = { raw: '', items: [], cancelled: true };
+        return result;
+      }
+      if (lineApi.pushInboundMessage) {
+        lineApi.pushInboundMessage(chatId, parsed.msg, bindIndex);
+      } else {
+        appendInboundMessages(chatId, [parsed.msg], bindIndex);
+      }
+      result = { raw: raw, items: [parsed.msg] };
+      return result;
+    } catch (err) {
+      if (isAbortError(err) || isCallStale(genId, ac)) {
+        console.info('[LINE] 通话已取消');
+        result = { raw: '', items: [], cancelled: true };
+        return result;
+      }
+      console.error('[LINE] 通话生成失败', err);
+      if (window.天青_settings && window.天青_settings.showError) {
+        window.天青_settings.showError(err);
+      } else {
+        toast(String((err && err.message) || err || '通话生成失败'));
+      }
+      return null;
+    } finally {
+      if (callAbort === ac) callAbort = null;
+      if (genId === callGenId) generating = false;
+      if (result && !result.discarded && !result.formatError && !result.cancelled) {
+        await dispatchSecondaryIfPrimary(result.raw, false);
+      }
+    }
+  }
+
   function isGenerating() {
     return generating;
   }
@@ -454,8 +742,11 @@
   window.天青_phone_line_generate = {
     fillLinePrompt: fillLinePrompt,
     parseLineMessage: parseLineMessage,
+    parseLineCall: parseLineCall,
     generateDmReply: generateDmReply,
     generateFromHook: generateFromHook,
+    generateCall: generateCall,
+    cancelCallGenerate: cancelCallGenerate,
     isGenerating: isGenerating,
   };
 })();

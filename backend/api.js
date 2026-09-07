@@ -940,6 +940,15 @@
   }
 
   /** 上游明确拒绝时不要继续换 URL / 模式狂打 */
+  function isAbortError(err) {
+    if (!err) return false;
+    if (err.name === 'AbortError') return true;
+    if (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError') {
+      return true;
+    }
+    return /aborted|The user aborted a request/i.test(String((err && err.message) || err || ''));
+  }
+
   function isDefinitiveUpstreamError(err) {
     var status = err && err.status;
     if (status === 401 || status === 402 || status === 403 || status === 429) return true;
@@ -996,6 +1005,7 @@
         if (out) return out;
       } catch (e) {
         errors.push(url.replace(/^https?:\/\//, '') + ' → ' + String((e && e.message) || e).slice(0, 120));
+        if (isAbortError(e)) throw e;
         if (isDefinitiveUpstreamError(e)) break;
       }
     }
@@ -1113,37 +1123,106 @@
     });
   }
 
+  function streamLooksFinished(text) {
+    var raw = String(text || '');
+    if (!raw) return false;
+    if (hasXmlPair(raw, 'summernight')) return true;
+    if (hasXmlPair(raw, 'line_message')) return true;
+    if (hasXmlPair(raw, 'line_call')) return true;
+    if (hasXmlPair(raw, 'twitter_message')) return true;
+    if (hasXmlPair(raw, 'twitch_message')) return true;
+    return false;
+  }
+
+  function consumeSseLine(line, protocol, acc) {
+    line = String(line || '').replace(/\r$/, '');
+    if (!line) return false;
+    if (line.indexOf('event:') === 0) {
+      return /message_stop/i.test(line.slice(6));
+    }
+    if (line.indexOf('data:') !== 0) return false;
+    var payload = line.slice(5).trim();
+    if (!payload) return false;
+    if (payload === '[DONE]') return true;
+    try {
+      var json = JSON.parse(payload);
+      if (json && json.type === 'message_stop') return true;
+      var delta = extractStreamDelta(json, protocol);
+      if (delta) {
+        acc.content += delta;
+        if (acc.onDelta) acc.onDelta(acc.content, delta);
+      }
+    } catch (e) {
+      /* 忽略残缺 SSE 行 */
+    }
+    return false;
+  }
+
   async function readChatStream(res, onDelta, protocol) {
     protocol = normalizeProtocol(protocol);
     var reader = res.body.getReader();
     var decoder = new TextDecoder('utf-8');
     var buf = '';
-    var content = '';
-    while (true) {
-      var chunk = await reader.read();
-      if (chunk.done) break;
-      buf += decoder.decode(chunk.value, { stream: true });
-      var parts = buf.split('\n');
-      buf = parts.pop() || '';
-      for (var i = 0; i < parts.length; i++) {
-        var line = parts[i].replace(/\r$/, '');
-        if (!line) continue;
-        if (line.indexOf('data:') !== 0) continue;
-        var payload = line.slice(5).trim();
-        if (!payload || payload === '[DONE]') continue;
-        try {
-          var json = JSON.parse(payload);
-          var delta = extractStreamDelta(json, protocol);
-          if (delta) {
-            content += delta;
-            if (onDelta) onDelta(content, delta);
-          }
-        } catch (e) {
-          /* 忽略残缺 SSE 行 */
-        }
+    var acc = { content: '', onDelta: onDelta };
+    var idleTimer = null;
+    var stopped = false;
+
+    function stopStream() {
+      if (stopped) return;
+      stopped = true;
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
       }
+      try {
+        reader.cancel();
+      } catch (e) {}
     }
-    return content;
+
+    function armIdleStop() {
+      if (idleTimer || !streamLooksFinished(acc.content)) return;
+      idleTimer = setTimeout(function () {
+        stopStream();
+      }, 600);
+    }
+
+    try {
+      while (!stopped) {
+        var chunk;
+        try {
+          chunk = await reader.read();
+        } catch (e) {
+          break;
+        }
+        if (!chunk || chunk.done) break;
+        buf += decoder.decode(chunk.value, { stream: true });
+        var parts = buf.split('\n');
+        buf = parts.pop() || '';
+        var ended = false;
+        for (var i = 0; i < parts.length; i++) {
+          if (consumeSseLine(parts[i], protocol, acc)) {
+            ended = true;
+            break;
+          }
+        }
+        if (!ended && /^data:\s*\[DONE\]\s*$/i.test(buf.trim())) {
+          ended = true;
+          buf = '';
+        }
+        if (ended) {
+          stopStream();
+          break;
+        }
+        armIdleStop();
+      }
+    } finally {
+      if (idleTimer) clearTimeout(idleTimer);
+      try {
+        buf += decoder.decode();
+      } catch (e) {}
+      if (buf) consumeSseLine(buf, protocol, acc);
+    }
+    return acc.content;
   }
 
   function persistSuccess(cfg, trial, patch) {
@@ -1313,6 +1392,7 @@
     testMessage: testMessage,
     modeProbeOrder: modeProbeOrder,
     isDefinitiveUpstreamError: isDefinitiveUpstreamError,
+    isAbortError: isAbortError,
     makeApiError: makeApiError,
     makeFormatError: makeFormatError,
     hasXmlPair: hasXmlPair,

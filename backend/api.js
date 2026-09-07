@@ -645,11 +645,60 @@
     return err;
   }
 
+  /**
+   * 尖括号兼容模式：部分通道会吞掉原生 <>，改用
+   *   < → <兼容
+   *   > → 兼容>
+   * 例：<summernight> ⇔ <兼容summernight兼容>
+   */
+  var COMPAT_LT = '<兼容';
+  var COMPAT_GT = '兼容>';
+
+  function isCompatAngleMode() {
+    try {
+      var raw = localStorage.getItem('tq_plus_ui');
+      if (!raw) return false;
+      var ui = JSON.parse(raw);
+      return !!(ui && ui.compatAngleBrackets);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function decodeCompatAngles(text) {
+    var s = String(text == null ? '' : text);
+    if (s.indexOf(COMPAT_LT) < 0 && s.indexOf(COMPAT_GT) < 0) return s;
+    return s.split(COMPAT_LT).join('<').split(COMPAT_GT).join('>');
+  }
+
+  function encodeCompatAngles(text) {
+    var s = decodeCompatAngles(text);
+    return s.split('<').join(COMPAT_LT).split('>').join(COMPAT_GT);
+  }
+
+  function wrapCompatChatOpts(opts) {
+    opts = opts || {};
+    var next = Object.assign({}, opts);
+    next.messages = (opts.messages || []).map(function (m) {
+      if (!m) return m;
+      return Object.assign({}, m, { content: encodeCompatAngles(m.content) });
+    });
+    var userDelta = opts.onDelta;
+    if (typeof userDelta === 'function') {
+      next.onDelta = function (acc, delta) {
+        var decoded = decodeCompatAngles(acc);
+        if (userDelta.length >= 2) userDelta(decoded, delta);
+        else userDelta(decoded);
+      };
+    }
+    return next;
+  }
+
   /** 是否同时包含开闭标签（忽略属性） */
   function hasXmlPair(raw, tagName) {
     var name = String(tagName || '').trim();
     if (!name) return false;
-    var text = String(raw == null ? '' : raw);
+    var text = decodeCompatAngles(raw);
     var open = new RegExp('<' + name + '\\b[^>]*>', 'i');
     var close = new RegExp('<\\/' + name + '\\s*>', 'i');
     return open.test(text) && close.test(text);
@@ -1274,6 +1323,8 @@
   async function chat(opts) {
     opts = opts || {};
     var cfg = assertConfig(resolveConfig(opts.route, opts.profileId));
+    var compat = isCompatAngleMode();
+    if (compat) opts = wrapCompatChatOpts(opts);
 
     logChatCompletionRequest(opts, {
       model: cfg.model,
@@ -1284,6 +1335,7 @@
       route: opts.route || '',
       profileId: cfg.id,
       profileName: cfg.name,
+      compatAngleBrackets: compat,
     });
 
     var trial = buildTrialConfig(cfg, 'direct');
@@ -1293,7 +1345,7 @@
         chatPath: hit.url,
         baseUrl: inferBaseFromChatUrl(hit.url) || cfg.baseUrl,
       });
-      return hit.content;
+      return compat ? decodeCompatAngles(hit.content) : hit.content;
     } catch (e) {
       throw e;
     }
@@ -1397,5 +1449,8 @@
     makeFormatError: makeFormatError,
     hasXmlPair: hasXmlPair,
     reportFormatError: reportFormatError,
+    isCompatAngleMode: isCompatAngleMode,
+    encodeCompatAngles: encodeCompatAngles,
+    decodeCompatAngles: decodeCompatAngles,
   };
 })();

@@ -256,7 +256,6 @@
     var day = fallbackDay != null ? fallbackDay : 1;
     var user = resolveUserName();
     var kind = '视频通话';
-    var duration = { label: '', sec: 0 };
     var lines = [];
     var re = /<\s*([^|>\n]+)\s*\|\s*([^|>\n]*?)\s*(?:\|\s*([^|>\n]*?))?\s*>/g;
     var m;
@@ -272,12 +271,8 @@
       if (whoLower === 'call' || who === '语音通话' || who === '视频通话' || whoLower === 'line_call') {
         if (b) {
           if (a) kind = a;
-          var dur = parseDurationToken(b);
-          if (dur) duration = dur;
-        } else {
-          var durOnly = parseDurationToken(a);
-          if (durOnly) duration = durOnly;
-          else if (a) kind = a;
+        } else if (a && !parseDurationToken(a)) {
+          kind = a;
         }
         continue;
       }
@@ -301,21 +296,16 @@
       });
     }
     if (!lines.length) return null;
-    if (!duration.sec) {
-      duration.sec = Math.max(15, Math.min(600, lines.length * 4));
-      duration.label = formatCallDuration(duration.sec);
-    }
-    if (!duration.label) duration.label = formatCallDuration(duration.sec);
     var g = lineApiReadGame();
     var msg = {
       me: false,
       name: '天青',
       type: 'call',
       kind: kind || '视频通话',
-      duration: duration.label,
-      durationSec: duration.sec,
+      duration: '',
+      durationSec: 0,
       lines: lines,
-      text: (kind || '视频通话') + ' ' + duration.label,
+      text: kind || '视频通话',
       day: day,
       h: g.h,
       m: g.m,
@@ -680,7 +670,7 @@
       }
       var g = lineApiReadGame();
       var parsed = parseLineCall(appParseRaw(raw), g.day);
-      logPhoneAiReply('LINE 通话', raw, parsed ? 'duration=' + parsed.msg.duration : 'parse fail', parsed && parsed.lines);
+      logPhoneAiReply('LINE 通话', raw, parsed ? 'ok' : 'parse fail', parsed && parsed.lines);
       if (isCallStale(genId, ac)) {
         result = { raw: '', items: [], cancelled: true };
         return result;

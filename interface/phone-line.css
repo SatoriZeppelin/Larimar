@@ -504,6 +504,11 @@
   padding: 6px 8px 14px;
 }
 
+/* 通话全屏时隐藏底部白色输入条 */
+.tq-line__pages.is-call-open .tq-line__footer {
+  display: none !important;
+}
+
 .tq-line__composer {
   display: flex;
   align-items: center;
@@ -1291,7 +1296,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 152px;
+  min-width: 132px;
   max-width: min(220px, 100%);
   padding: 10px 12px;
 }
@@ -1318,30 +1323,6 @@
   flex: 1;
   min-width: 0;
   font-size: 15px;
-}
-
-.tq-line__call-rec-dur {
-  font-size: 13px;
-  color: #888;
-  flex-shrink: 0;
-  margin-left: 4px;
-}
-
-.tq-line__call-transcript {
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: #8a8a8a;
-  max-width: 230px;
-}
-
-.tq-line__call-transcript-line {
-  display: block;
-}
-
-.tq-line__msg.is-me .tq-line__call-transcript {
-  margin-left: auto;
-  text-align: right;
 }
 
 .tq-line__calendar-grid {

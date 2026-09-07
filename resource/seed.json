@@ -37,7 +37,8 @@
     "phoneFabPositionMode": "snap",
     "disableTitleVideo": true,
     "stFormPresetWb": true,
-    "stDetailPresetPrompt": false
+    "stDetailPresetPrompt": false,
+    "compatAngleBrackets": false
   },
   "characterWorldbooks": [
     {

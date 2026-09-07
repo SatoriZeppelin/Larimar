@@ -46,7 +46,7 @@
     if (m.type === 'sticker') return '[表情] ' + (m.sticker || '');
     if (m.type === 'call') {
       var kind = (m.kind || '视频通话').trim() || '视频通话';
-      var head = m.duration ? kind + ' ' + m.duration : kind;
+      var head = kind;
       var talk = (m.lines || [])
         .map(function (line) {
           if (!line || !line.text) return '';
@@ -104,6 +104,11 @@
     updateCallStatus('正在呼叫…');
   }
 
+  function setCallOverlayOpen(on) {
+    var pages = document.querySelector('.tq-line__pages');
+    if (pages) pages.classList.toggle('is-call-open', !!on);
+  }
+
   function closeOverlay() {
     var leavingCall = openOverlay === 'call';
     var hangupInfo = null;
@@ -124,6 +129,7 @@
     if (callEl) callEl.classList.remove('is-connected', 'is-ended', 'is-outgoing', 'is-gal');
     hideCallGal();
     openOverlay = '';
+    setCallOverlayOpen(false);
     document.querySelectorAll('.tq-line__overlay').forEach(function (el) {
       el.hidden = true;
     });
@@ -169,6 +175,7 @@
     if (name === 'call') {
       resetCallUi();
       renderCall();
+      setCallOverlayOpen(true);
       if (opts.incoming) startIncomingCall();
       else startOutgoingCall();
     }
@@ -483,14 +490,7 @@
     }
     callPhase = 'connected';
     if (lines.length) enterCallGal(lines);
-    var sec = msg && msg.durationSec;
-    if (typeof sec === 'number' && sec > 0) {
-      callTick = sec;
-      stopCallTimer();
-      updateCallStatus('通话中 ' + formatInCallClock(sec));
-    } else {
-      startCallTimer();
-    }
+    startCallTimer();
   }
 
   function onCallFailed() {

@@ -12,7 +12,7 @@
     />
     <link rel="stylesheet" href="interface/stage.css?v=20260907b" />
     <link rel="stylesheet" href="interface/phone.css?v=20260720j" />
-    <link rel="stylesheet" href="interface/phone-line.css?v=20260907f" />
+    <link rel="stylesheet" href="interface/phone-line.css?v=20260907i" />
     <link rel="stylesheet" href="interface/phone-twitter.css?v=20260903d" />
     <link rel="stylesheet" href="interface/phone-twitch.css?v=20260902d" />
     <link rel="stylesheet" href="interface/phone-agency.css?v=20260903b" />
@@ -1449,6 +1449,20 @@
                       <span class="tq-check-box" aria-hidden="true"></span>
                       <span class="tq-check-label">预设和提示词详细信息显示</span>
                     </label>
+                    <label class="tq-check-row" for="cfg-compat-angle">
+                      <input type="checkbox" id="cfg-compat-angle" />
+                      <span class="tq-check-box" aria-hidden="true"></span>
+                      <span class="tq-check-label"
+                        >尖括号兼容模式（&lt; → &lt;兼容，&gt; → 兼容&gt;）</span
+                      >
+                    </label>
+                    <p class="tq-hint">
+                      开启后，发给模型的标签会写成
+                      <code>&lt;兼容summernight兼容&gt;</code>
+                      这类形式，收到后再还原成普通尖括号再解析。适合会吞掉
+                      <code>&lt;…&gt;</code>
+                      的通道。
+                    </p>
                   </div>
                 </section>
               </div>
@@ -1655,7 +1669,7 @@
     <script src="backend/parse.js"></script>
     <script src="backend/state.js"></script>
     <script src="backend/persona.js"></script>
-    <script src="backend/api.js?v=20260907c"></script>
+    <script src="backend/api.js?v=20260907d"></script>
     <script src="backend/preset.js"></script>
     <script src="backend/stat-data.js"></script>
     <script src="backend/prompt-builder.js?v=20260905f"></script>
@@ -1666,9 +1680,9 @@
 
     <script src="interface/stage.js?v=20260907a"></script>
     <script src="interface/phone-apps.js?v=20260904b"></script>
-    <script src="interface/phone-line-room-tools.js?v=20260907h"></script>
-    <script src="interface/phone-line.js?v=20260907g"></script>
-    <script src="interface/phone-line-generate.js?v=20260907g"></script>
+    <script src="interface/phone-line-room-tools.js?v=20260907i"></script>
+    <script src="interface/phone-line.js?v=20260907i"></script>
+    <script src="interface/phone-line-generate.js?v=20260907i"></script>
     <script src="interface/phone-twitter.js?v=20260903i"></script>
     <script src="interface/phone-twitter-generate.js?v=20260905a"></script>
     <script src="interface/phone-twitch.js?v=20260903i"></script>
@@ -1692,7 +1706,7 @@
     <script src="interface/settings-user.js"></script>
     <script src="interface/settings-opening.js?v=20260826f"></script>
     <script src="interface/settings-character.js"></script>
-    <script src="interface/settings.js?v=20260905a"></script>
+    <script src="interface/settings.js?v=20260907a"></script>
     <script src="interface/app.js?v=20260907a"></script>
   </body>
 </html>

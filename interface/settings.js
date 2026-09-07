@@ -36,6 +36,8 @@
     /* 勾选「预设和提示词详细信息显示」时为详细卡片；未勾选为紧凑列表 */
     stFormPresetWb: true,
     stDetailPresetPrompt: false,
+    /* 尖括号兼容：请求里 < → <兼容、> → 兼容>，响应再还原 */
+    compatAngleBrackets: false,
   };
 
   function $(id) {
@@ -379,6 +381,7 @@
     var disableTitleVideo = $('cfg-disable-title-video');
     var dlgDynamicHeight = $('cfg-dlg-dynamic-height');
     var stFormPresetWb = $('cfg-st-form-preset-wb');
+    var compatAngle = $('cfg-compat-angle');
     return {
       dlgOpacity: clampInt(($('cfg-dlg-opacity') || {}).value, 0, 100),
       dlgPosY: clampInt(($('cfg-dlg-pos-y') || {}).value, 0, 10),
@@ -410,6 +413,7 @@
         : UI_DEFAULTS.disableTitleVideo,
       stDetailPresetPrompt: stFormPresetWb ? !!stFormPresetWb.checked : !UI_DEFAULTS.stFormPresetWb,
       stFormPresetWb: stFormPresetWb ? !stFormPresetWb.checked : UI_DEFAULTS.stFormPresetWb,
+      compatAngleBrackets: compatAngle ? !!compatAngle.checked : UI_DEFAULTS.compatAngleBrackets,
     };
   }
 
@@ -489,6 +493,8 @@
     if (dlgDynamicHeight) dlgDynamicHeight.checked = !!ui.dlgDynamicHeight;
     var stFormPresetWb = $('cfg-st-form-preset-wb');
     if (stFormPresetWb) stFormPresetWb.checked = ui.stDetailPresetPrompt === true;
+    var compatAngle = $('cfg-compat-angle');
+    if (compatAngle) compatAngle.checked = ui.compatAngleBrackets === true;
   }
 
   function syncKeyLabels() {
@@ -862,12 +868,16 @@
       });
     }
 
-    ['cfg-cg-hide-toolbar', 'cfg-cg-hide-fab', 'cfg-dlg-dynamic-height', 'cfg-st-form-preset-wb'].forEach(
-      function (id) {
-        var el = $(id);
-        if (el) el.addEventListener('change', commitUi);
-      },
-    );
+    [
+      'cfg-cg-hide-toolbar',
+      'cfg-cg-hide-fab',
+      'cfg-dlg-dynamic-height',
+      'cfg-st-form-preset-wb',
+      'cfg-compat-angle',
+    ].forEach(function (id) {
+      var el = $(id);
+      if (el) el.addEventListener('change', commitUi);
+    });
 
     var disableTitleVideo = $('cfg-disable-title-video');
     if (disableTitleVideo) {

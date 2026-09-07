@@ -537,8 +537,7 @@
 
   function msgPreview(m) {
     if (m && m.type === 'call') {
-      var kind = (m.kind || '视频通话').trim() || '视频通话';
-      return m.duration ? kind + ' ' + m.duration : kind;
+      return (m.kind || '视频通话').trim() || '视频通话';
     }
     if (m && m.type === 'sticker') return '[表情]';
     return m && m.text ? m.text : '';
@@ -579,7 +578,6 @@
   function bubbleHtml(m) {
     if (m.type === 'call') {
       var missed = m.outcome === 'hungup' || m.kind === '已被对方挂断';
-      var dur = missed ? '' : m.duration || '';
       return (
         '<div class="tq-line__bubble tq-line__bubble--call' +
         (missed ? ' is-missed' : '') +
@@ -590,9 +588,6 @@
         '<span class="tq-line__call-rec-label">' +
         esc(m.kind || '视频通话') +
         '</span>' +
-        (dur
-          ? '<span class="tq-line__call-rec-dur">' + esc(dur) + '</span>'
-          : '') +
         '</div>'
       );
     }
@@ -924,26 +919,6 @@
         chat.type === 'group' && !m.me
           ? '<span class="tq-line__bubble-name">' + esc(who) + '</span>'
           : '';
-      var transcriptHtml = '';
-      if (m.type === 'call' && m.lines && m.lines.length) {
-        transcriptHtml =
-          '<div class="tq-line__call-transcript">' +
-          m.lines
-            .map(function (line) {
-              var n = line.me ? '制作人' : line.name || chat.name || '天青';
-              return (
-                '<span class="tq-line__call-transcript-line' +
-                (line.me ? ' is-me' : '') +
-                '">' +
-                esc(n) +
-                '：' +
-                esc(line.text) +
-                '</span>'
-              );
-            })
-            .join('') +
-          '</div>';
-      }
       html +=
         '<div class="tq-line__msg' +
         (m.me ? ' is-me' : '') +
@@ -963,7 +938,6 @@
         '<div class="tq-line__bubble-row">' +
         msgRowHtml(m, chat.messages, msgIndex) +
         '</div>' +
-        transcriptHtml +
         '</div></div>';
     });
     msgs.innerHTML = html;

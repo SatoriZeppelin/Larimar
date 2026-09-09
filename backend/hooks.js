@@ -8,6 +8,8 @@
 
   var APP_LABELS = {
     line: 'LINE',
+    line_call: '通话',
+    call: '通话',
     twitter: 'Twitter',
     twitch: 'Twitch',
     agency: 'HOOK',
@@ -62,6 +64,9 @@
     if (h.app === 'line') {
       return !!(window.天青_phone_line_generate && window.天青_phone_line_generate.generateFromHook);
     }
+    if (h.app === 'line_call' || h.app === 'call') {
+      return !!(window.天青_phone_line_generate && window.天青_phone_line_generate.generateCall);
+    }
     if (h.app === 'twitter') {
       return !!(window.天青_phone_twitter_generate && window.天青_phone_twitter_generate.generateFromHook);
     }
@@ -97,6 +102,23 @@
       return null;
     }
     return gen.generateFromHook(hookText, { secondary: !!secondary });
+  }
+
+  async function runLineCallHook(hookText, secondary) {
+    var gen = window.天青_phone_line_generate;
+    if (!gen || typeof gen.generateCall !== 'function') {
+      console.warn('[hooks] LINE 通话生成模块未就绪');
+      return null;
+    }
+    if (typeof gen.setPendingCallHook === 'function') {
+      gen.setPendingCallHook(hookText, secondary);
+    }
+    var lineApi = window.天青_phone_line;
+    if (lineApi && typeof lineApi.offerIncomingCall === 'function') {
+      lineApi.offerIncomingCall(DEFAULT_LINE_CHAT);
+      return { queued: true, incoming: true };
+    }
+    return gen.generateCall(DEFAULT_LINE_CHAT);
   }
 
   async function runTwitchHook(hookText, secondary) {
@@ -141,6 +163,8 @@
         try {
           if (h.app === 'line') {
             results.push(await runLineHook(h.text, secondary));
+          } else if (h.app === 'line_call' || h.app === 'call') {
+            results.push(await runLineCallHook(h.text, secondary));
           } else if (h.app === 'twitter') {
             results.push(await runTwitterHook(h.text, secondary));
           } else if (h.app === 'twitch') {

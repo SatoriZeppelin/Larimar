@@ -1153,6 +1153,9 @@
         if (gen && typeof gen.cancelCallGenerate === 'function') {
           gen.cancelCallGenerate();
         }
+        if (gen && typeof gen.clearPendingCallHook === 'function') {
+          gen.clearPendingCallHook();
+        }
         if (info && info.incoming && !info.hadRecord) {
           appendIncomingHungup(info.chatId);
         }

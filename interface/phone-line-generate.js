@@ -8,6 +8,7 @@
   var STICKER_NAMES = null;
   var callGenId = 0;
   var callAbort = null;
+  var pendingCallHook = null;
 
   function toast(msg) {
     if (window.天青_settings && window.天青_settings.toast) {
@@ -588,6 +589,23 @@
     return false;
   }
 
+  function setPendingCallHook(hookText, secondary) {
+    pendingCallHook = {
+      text: String(hookText || '').trim(),
+      secondary: !!secondary,
+    };
+  }
+
+  function takePendingCallHook() {
+    var next = pendingCallHook;
+    pendingCallHook = null;
+    return next;
+  }
+
+  function clearPendingCallHook() {
+    pendingCallHook = null;
+  }
+
   function cancelCallGenerate() {
     callGenId += 1;
     if (callAbort) {
@@ -612,6 +630,10 @@
       return null;
     }
     cancelCallGenerate();
+
+    var pending = takePendingCallHook();
+    var hookText = pending && pending.text ? pending.text : '';
+    var secondary = !!(pending && pending.secondary);
 
     var lineApi = getLineApi();
     if (!lineApi || !lineApi.loadStore) {
@@ -638,7 +660,7 @@
     }
 
     var bindIndex = getBindIndex();
-    var filled = fillLinePrompt(chat, { appId: 'call' });
+    var filled = fillLinePrompt(chat, { appId: 'call', hook: hookText, secondary: secondary });
     if (!filled) {
       toast('LINE 通话提示词为空');
       return null;
@@ -736,6 +758,8 @@
     generateDmReply: generateDmReply,
     generateFromHook: generateFromHook,
     generateCall: generateCall,
+    setPendingCallHook: setPendingCallHook,
+    clearPendingCallHook: clearPendingCallHook,
     cancelCallGenerate: cancelCallGenerate,
     isGenerating: isGenerating,
   };

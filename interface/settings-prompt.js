@@ -8,6 +8,9 @@
   var SEED_KEY = 'tq_plus_prompt_wb_seed';
   var SEED_VER = 'prompt-default-wb-v5';
   var FAME_STAGE_KEY = 'tq_plus_prompt_drop_fame_stage_v1';
+  var GAL_FORMAT_UID = 'wb_mrrnw0mw_4kpq';
+  var GAL_FORMAT_VER_KEY = 'tq_plus_prompt_gal_format_ver';
+  var GAL_FORMAT_VER = 2;
   var STAT_DATA_UID = 'tq_locked_stat_data';
   var BASE_BOOK_NAME = '默认提示词';
   var LEGACY_BASE_BOOK_NAME = '基础提示词';
@@ -341,6 +344,36 @@
     if (changed) {
       saveStore();
       console.info('[天青 提示词] 已去掉 名气.阶段');
+    }
+    return changed;
+  }
+
+  function migrateGalFormat() {
+    try {
+      var ver = parseInt(localStorage.getItem(GAL_FORMAT_VER_KEY) || '0', 10);
+      if (ver >= GAL_FORMAT_VER) return false;
+    } catch (e) {}
+    var next = '';
+    loadDefaultPromptEntries().forEach(function (e) {
+      if (e && (e.uid === GAL_FORMAT_UID || e.comment === 'GAL格式')) next = e.content;
+    });
+    if (!next) return false;
+    var changed = false;
+    books().forEach(function (b) {
+      (b.entries || []).forEach(function (e) {
+        if (!e) return;
+        if (e.uid === GAL_FORMAT_UID || e.comment === 'GAL格式') {
+          e.content = next;
+          changed = true;
+        }
+      });
+    });
+    try {
+      localStorage.setItem(GAL_FORMAT_VER_KEY, String(GAL_FORMAT_VER));
+    } catch (e) {}
+    if (changed) {
+      saveStore();
+      console.info('[天青 提示词] 已更新 GAL格式');
     }
     return changed;
   }
@@ -1829,6 +1862,7 @@
     migrateLegacyBookNames();
     ensureDefaultPrompts();
     migrateDropFameStage();
+    migrateGalFormat();
     var svg = window.天青_svg;
     if (svg && svg.importIcon) svg.mount($('btn-prompt-import-icon'), svg.importIcon);
     if (svg && svg.exportIcon) svg.mount($('btn-prompt-export-icon'), svg.exportIcon);

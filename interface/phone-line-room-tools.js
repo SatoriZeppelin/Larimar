@@ -84,6 +84,7 @@
   function hideCallGal() {
     callLines = [];
     callLineIdx = 0;
+    setCallGenerating(false);
     var callEl = $('tq-line-overlay-call');
     if (callEl) callEl.classList.remove('is-gal');
     var gal = $('tq-line-call-gal');
@@ -453,6 +454,40 @@
     paintCallLine(callLineIdx);
   }
 
+  function setCallGenerating(on) {
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.toggle('is-generating', !!on);
+    var gen = $('tq-line-call-gal-gen');
+    if (gen) gen.hidden = !on;
+    var speaker = $('tq-line-call-gal-speaker');
+    if (speaker) speaker.hidden = !!on;
+    var text = $('tq-line-call-gal-text');
+    if (text) text.hidden = !!on;
+    var hint = $('tq-line-call-gal-hint');
+    if (hint && on) {
+      hint.hidden = true;
+      hint.textContent = '';
+    }
+  }
+
+  function enterCallGalWaiting() {
+    callLines = [];
+    callLineIdx = 0;
+    var callEl = $('tq-line-overlay-call');
+    if (callEl) callEl.classList.add('is-gal', 'is-connected');
+    var gal = $('tq-line-call-gal');
+    if (gal) gal.hidden = false;
+    var bg = $('tq-line-call-gal-bg');
+    var bgUrl = resolveCallBg();
+    if (bg) {
+      bg.style.backgroundImage = bgUrl ? 'url("' + bgUrl + '")' : '';
+    }
+    var sprite = $('tq-line-call-sprite');
+    var url = resolveCallSprite('微笑');
+    if (sprite && url) sprite.src = url;
+    setCallGenerating(true);
+  }
+
   function enterCallGal(lines) {
     callLines = (lines || []).filter(function (line) {
       return line && String(line.text || '').trim();
@@ -474,6 +509,7 @@
     });
     var url = resolveCallSprite(firstExpr);
     if (sprite && url) sprite.src = url;
+    setCallGenerating(false);
     if (callLines.length) paintCallLine(0);
   }
 
@@ -517,6 +553,7 @@
     if (!chat || chat.type === 'group') return;
     if (callPhase === 'connected' || callPhase === 'outgoing') return;
     setCallConnected();
+    enterCallGalWaiting();
     if (ctx && ctx.onCallConnect) ctx.onCallConnect(chat);
     else console.info('[LINE] 通话连接钩子待实现');
   }
@@ -545,6 +582,9 @@
       '<div class="tq-line__call-gal-dlg">' +
       '<div class="tq-line__call-gal-speaker" id="tq-line-call-gal-speaker">天青</div>' +
       '<div class="tq-line__call-gal-text" id="tq-line-call-gal-text"></div>' +
+      '<div class="tq-line__call-gal-gen" id="tq-line-call-gal-gen" hidden>' +
+      '<span class="tq-line__call-gal-spinner" aria-hidden="true"></span>' +
+      '<span>对话生成中</span></div>' +
       '<div class="tq-line__call-gal-hint" id="tq-line-call-gal-hint">▼ 点击继续</div></div></div>' +
       '<div class="tq-line__call-actions">' +
       '<button type="button" class="tq-line__call-btn tq-line__call-btn--hangup" data-line-call-hangup aria-label="挂断">' +

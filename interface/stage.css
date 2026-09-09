@@ -5704,6 +5704,11 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
   transition: background 0.15s, border-color 0.15s;
 }
 
+#settings-panel .preset-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 #settings-panel .preset-switch::after {
   content: '';
   position: absolute;

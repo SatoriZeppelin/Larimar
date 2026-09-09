@@ -12,6 +12,7 @@
   var GAL_FORMAT_VER_KEY = 'tq_plus_prompt_gal_format_ver';
   var GAL_FORMAT_VER = 2;
   var STAT_DATA_UID = 'tq_locked_stat_data';
+  var BASE_BOOK_ID = 'book_base';
   var BASE_BOOK_NAME = '默认提示词';
   var LEGACY_BASE_BOOK_NAME = '基础提示词';
   var store = { books: [], expandedBookId: null };
@@ -78,14 +79,23 @@
     b.entries = Array.isArray(list) ? list : [];
   }
 
+  function isBasePromptBook(book) {
+    if (!book) return false;
+    if (String(book.id) === BASE_BOOK_ID) return true;
+    var n = String(book.name || '').trim();
+    return n === BASE_BOOK_NAME || n === LEGACY_BASE_BOOK_NAME;
+  }
+
   function normalizeBook(b) {
     b = b && typeof b === 'object' ? b : {};
-    return {
+    var book = {
       id: String(b.id || makeBookId()),
       name: String(b.name != null ? b.name : '未命名世界书').trim() || '未命名世界书',
       enabled: b.enabled !== false,
       entries: Array.isArray(b.entries) ? b.entries.map(migrateLegacy) : [],
     };
+    if (isBasePromptBook(book)) book.enabled = true;
+    return book;
   }
 
   function uniqueBookName(name) {
@@ -213,7 +223,16 @@
         var booksNorm = o.books.map(normalizeBook);
         var expanded = o.expandedBookId != null ? String(o.expandedBookId) : null;
         if (expanded && !booksNorm.some(function (b) { return b.id === expanded; })) expanded = null;
-        return { books: booksNorm, expandedBookId: expanded };
+        var persistLock = o.books.some(function (raw, i) {
+          return booksNorm[i] && isBasePromptBook(booksNorm[i]) && raw && raw.enabled === false;
+        });
+        var next = { books: booksNorm, expandedBookId: expanded };
+        if (persistLock) {
+          try {
+            localStorage.setItem(KEY, JSON.stringify(next));
+          } catch (err) {}
+        }
+        return next;
       }
 
       /* 旧扁平 entries → 一本「基础提示词」 */
@@ -221,7 +240,7 @@
         return {
           books: [
             normalizeBook({
-              id: 'book_base',
+              id: BASE_BOOK_ID,
               name: BASE_BOOK_NAME,
               enabled: true,
               entries: o.entries,
@@ -299,7 +318,7 @@
     });
     if (!base) {
       base = normalizeBook({
-        id: 'book_base',
+        id: BASE_BOOK_ID,
         name: BASE_BOOK_NAME,
         enabled: true,
         entries: defaults,
@@ -442,7 +461,7 @@
         }) || books()[0];
     }
     if (!book) {
-      book = normalizeBook({ id: 'book_base', name: BASE_BOOK_NAME, enabled: true, entries: [] });
+      book = normalizeBook({ id: BASE_BOOK_ID, name: BASE_BOOK_NAME, enabled: true, entries: [] });
       store.books = [book];
     }
     if (!Array.isArray(book.entries)) book.entries = [];
@@ -838,11 +857,16 @@
       if (!book.id) book.id = makeBookId();
       if (!Array.isArray(book.entries)) book.entries = [];
       var bookOpen = String(store.expandedBookId) === String(book.id);
+      var bookLocked = isBasePromptBook(book);
+      if (bookLocked) book.enabled = true;
       var bookOn = book.enabled !== false;
 
       var bookLi = document.createElement('li');
       bookLi.className =
-        'prompt-book-card' + (bookOpen ? ' is-expanded' : '') + (bookOn ? '' : ' is-off');
+        'prompt-book-card' +
+        (bookOpen ? ' is-expanded' : '') +
+        (bookOn ? '' : ' is-off') +
+        (bookLocked ? ' is-locked' : '');
       bookLi.dataset.bookId = book.id;
 
       var head = document.createElement('div');
@@ -925,16 +949,17 @@
       var sw = document.createElement('button');
       sw.type = 'button';
       sw.className = 'preset-switch' + (bookOn ? ' is-on' : '');
-      sw.title = bookOn ? '已启用' : '已关闭';
+      sw.title = bookLocked ? '默认提示词不可禁用' : bookOn ? '已启用' : '已关闭';
       sw.setAttribute('data-act', 'book-toggle');
       sw.setAttribute('aria-pressed', bookOn ? 'true' : 'false');
+      if (bookLocked) sw.disabled = true;
 
       var delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'preset-icon-btn char-wb-delete-btn';
-      delBtn.title = '删除世界书';
+      delBtn.title = bookLocked ? '默认提示词不可删除' : '删除世界书';
       delBtn.setAttribute('data-act', 'book-delete');
-      delBtn.disabled = bookList.length <= 1;
+      delBtn.disabled = bookLocked || bookList.length <= 1;
       if (svg && svg.trash) svg.mount(delBtn, svg.trash);
 
       side.appendChild(nameBtn);
@@ -1695,6 +1720,10 @@
       }
       if (act === 'book-toggle') {
         if (!book) return;
+        if (isBasePromptBook(book)) {
+          toast('默认提示词不可禁用');
+          return;
+        }
         book.enabled = book.enabled === false;
         saveStore();
         renderList();
@@ -1712,11 +1741,15 @@
         return;
       }
       if (act === 'book-delete') {
+        if (!book) return;
+        if (isBasePromptBook(book)) {
+          toast('默认提示词不可删除');
+          return;
+        }
         if (books().length <= 1) {
           toast('至少保留一本世界书');
           return;
         }
-        if (!book) return;
         var askBook = window.天青_settings && window.天青_settings.confirm ? window.天青_settings.confirm : null;
         var runDelBook = function () {
           store.books = books().filter(function (b) {

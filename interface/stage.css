@@ -2053,6 +2053,12 @@ html.tq-dlg-dynamic-height #dialogue.is-dynamic-capped #text {
   filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.9));
 }
 
+#gal-toolbar #btn-gal-toolbar-regen svg {
+  width: 26px;
+  height: 26px;
+  filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.9));
+}
+
 #gal-toolbar #btn-gal-toolbar-lock svg {
   width: 30px;
   height: 30px;

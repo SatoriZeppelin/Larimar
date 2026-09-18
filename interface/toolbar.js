@@ -34,6 +34,7 @@
 
   function mountAllIcons() {
     mountIcon('btn-gal-toolbar-settings', 'gear');
+    mountIcon('btn-gal-toolbar-regen', 'loop');
     mountIcon('btn-gal-toolbar-prevround', 'tripleBack');
     mountIcon('btn-gal-toolbar-rewind', 'rewind');
     mountIcon('btn-gal-toolbar-back', 'stepBack');
@@ -196,7 +197,13 @@
     var stage = window.天青_stage;
     if (act === 'lock') toggleLock();
     else if (act === 'save') openSavePanel();
-    else if (act === 'settings') openSettings();
+    else if (act === 'regen') {
+      if (window.天青_app && window.天青_app.regenerateCurrentRound) {
+        window.天青_app.regenerateCurrentRound();
+      } else {
+        toast('重新生成未就绪');
+      }
+    } else if (act === 'settings') openSettings();
     else if (act === 'prevround') {
       if (window.天青_app && window.天青_app.rewindPrevRound) {
         window.天青_app.rewindPrevRound();

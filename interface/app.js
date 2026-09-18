@@ -351,6 +351,83 @@
     return true;
   }
 
+  /** 丢掉本轮 AI 回复，用同一句玩家输入重新生成 */
+  function regenerateCurrentRound() {
+    if (busy) {
+      toast('正在生成中…');
+      return false;
+    }
+    if (!window.天青_save) {
+      toast('存档模块未就绪');
+      return false;
+    }
+    var d = window.天青_save.load();
+    var msgs = (d && d.messages) || [];
+    var lastAsst = -1;
+    for (var i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i] && msgs[i].role === 'assistant') {
+        lastAsst = i;
+        break;
+      }
+    }
+    if (lastAsst < 0) {
+      toast('没有可重新生成的一轮');
+      return false;
+    }
+
+    var lastUser = -1;
+    for (var j = lastAsst - 1; j >= 0; j--) {
+      if (msgs[j] && msgs[j].role === 'user') {
+        lastUser = j;
+        break;
+      }
+    }
+    if (lastUser < 0) {
+      toast('开局剧情无法重新生成');
+      return false;
+    }
+
+    var userText = String(msgs[lastUser].content || '').trim();
+    if (!userText) {
+      toast('上一句输入为空');
+      return false;
+    }
+
+    var nextMsgs = msgs.slice(0, lastUser);
+    var prevAsst = -1;
+    for (var k = nextMsgs.length - 1; k >= 0; k--) {
+      if (nextMsgs[k] && nextMsgs[k].role === 'assistant') {
+        prevAsst = k;
+        break;
+      }
+    }
+    var raw = prevAsst >= 0 ? String(nextMsgs[prevAsst].content || '') : openingRaw();
+    if (!String(raw).trim()) {
+      toast('无法还原上一轮');
+      return false;
+    }
+
+    if (window.天青_stage && window.天青_stage.stopAuto) window.天青_stage.stopAuto();
+
+    window.天青_save.save({
+      messages: nextMsgs,
+      lastRaw: raw,
+      updatedAt: Date.now(),
+      galIdx: 0,
+    });
+
+    if (window.天青_phone && typeof window.天青_phone.trimPhoneToMainMsgIndex === 'function') {
+      window.天青_phone.trimPhoneToMainMsgIndex(prevAsst);
+    }
+
+    if (window.天青_title && window.天青_title.refreshSaves) {
+      window.天青_title.refreshSaves();
+    }
+
+    runGenerate(userText);
+    return true;
+  }
+
   async function boot() {
     /* 先检查 / 补齐本地缓存资源，避免进游戏后立绘切换卡顿 */
     if (window.天青_asset_preload && window.天青_asset_preload.runBootPreload) {
@@ -375,6 +452,7 @@
       startNewGame: startNewGame,
       enterFromSave: enterFromSave,
       rewindPrevRound: rewindPrevRound,
+      regenerateCurrentRound: regenerateCurrentRound,
       setAppGenerating: setAppGenerating,
       isBusy: function () {
         return busy;

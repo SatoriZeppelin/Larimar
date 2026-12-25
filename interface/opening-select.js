@@ -340,7 +340,7 @@
     if (!panel) return;
     selectedIndex = 0;
     dragOffset = 0;
-    panel.classList.remove('open');
+    panel.classList.remove('open', 'is-launching');
     buildCards();
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
@@ -357,9 +357,74 @@
     if (ae && panel.contains(ae) && typeof ae.blur === 'function') ae.blur();
     drag = null;
     dragOffset = 0;
-    panel.classList.remove('open');
+    panel.classList.remove('open', 'is-launching');
+    var oldClone = panel.querySelector('.opening-launch-card');
+    if (oldClone && oldClone.parentNode) oldClone.parentNode.removeChild(oldClone);
     panel.setAttribute('aria-hidden', 'true');
     panel.setAttribute('inert', '');
+  }
+
+  function launchExpand(onDone) {
+    var panel = $('opening-panel');
+    if (!panel || !panel.classList.contains('open')) {
+      if (typeof onDone === 'function') onDone();
+      return;
+    }
+    if (panel.classList.contains('is-launching')) return;
+
+    var items = list();
+    var op = items[selectedIndex];
+    var selectedCard =
+      panel.querySelector('.opening-card.is-selected') ||
+      panel.querySelector('.opening-card[data-index="' + selectedIndex + '"]');
+    var winEl = selectedCard ? selectedCard.querySelector('.opening-card-window') || selectedCard : null;
+    var r = winEl && winEl.getBoundingClientRect ? winEl.getBoundingClientRect() : null;
+    if (!r || !r.width || !r.height) {
+      var w = Math.min(280, window.innerWidth * 0.65);
+      var h = window.innerHeight * 0.55;
+      r = {
+        left: (window.innerWidth - w) / 2,
+        top: (window.innerHeight - h) / 2 - 30,
+        width: w,
+        height: h,
+      };
+    }
+
+    var prevClone = panel.querySelector('.opening-launch-card');
+    if (prevClone && prevClone.parentNode) prevClone.parentNode.removeChild(prevClone);
+
+    var clone = document.createElement('div');
+    clone.className = 'opening-launch-card';
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.left = r.left + 'px';
+    clone.style.top = r.top + 'px';
+    clone.style.width = r.width + 'px';
+    clone.style.height = r.height + 'px';
+
+    var bg = op ? coverUrl(op) : '';
+    if (bg) clone.style.backgroundImage = 'url("' + bg + '")';
+
+    var sp = op ? spriteUrl(op) : '';
+    if (sp) {
+      var spImg = document.createElement('img');
+      spImg.className = 'opening-launch-card-sprite';
+      spImg.src = sp;
+      spImg.alt = '';
+      spImg.draggable = false;
+      clone.appendChild(spImg);
+    }
+
+    panel.appendChild(clone);
+    void clone.offsetWidth;
+
+    panel.classList.add('is-launching');
+    requestAnimationFrame(function () {
+      clone.classList.add('is-expanded');
+    });
+
+    setTimeout(function () {
+      if (typeof onDone === 'function') onDone();
+    }, 520);
   }
 
   function confirmSelected() {
@@ -372,12 +437,12 @@
       }
       return;
     }
-    close();
     if (typeof window.__tq_onOpeningPicked === 'function') {
       window.__tq_onOpeningPicked(op.id);
+    } else {
+      close();
     }
   }
-
   function bind() {
     var prev = $('btn-opening-prev');
     var next = $('btn-opening-next');
@@ -519,6 +584,7 @@
   window.天青_opening_select = {
     open: open,
     close: close,
+    launchExpand: launchExpand,
     isOpen: isOpen,
     bind: bind,
   };

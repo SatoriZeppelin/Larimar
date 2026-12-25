@@ -242,20 +242,14 @@
       return { total: total, missing: 0, cached: cachedCount };
     }
 
+    var TOTAL_ASSET_BYTES = 157134390; /* 启动必载 108 个资源实测总大小（149.9 MB） */
     var done = cachedCount;
     var loadedBytes = 0;
-    var knownTotalBytes = 0;
-    /* 文案用的体积估算（百分比本身按「已完成条目数 / 总条目数」） */
-    var AVG_BYTES = 450 * 1024;
+    var avgPerItem = total ? TOTAL_ASSET_BYTES / total : 0;
 
     function reportDownload() {
-      var estTotal = total * AVG_BYTES;
-      var estLoaded = done * AVG_BYTES;
-      if (knownTotalBytes > 0) {
-        estTotal = Math.max(knownTotalBytes, done * AVG_BYTES);
-        estLoaded = loadedBytes + cachedCount * AVG_BYTES;
-        if (estLoaded > estTotal) estLoaded = estTotal;
-      }
+      var estLoaded = Math.min(TOTAL_ASSET_BYTES, loadedBytes + cachedCount * avgPerItem);
+      if (done === total) estLoaded = TOTAL_ASSET_BYTES;
       /* 百分比 = 已就绪条目 / 全部条目（含启动时已在缓存里的） */
       var pct = total ? Math.round((done / total) * 100) : 100;
       if (pct > 100) pct = 100;
@@ -265,7 +259,7 @@
         done: done,
         total: total,
         loadedBytes: estLoaded,
-        totalBytes: estTotal,
+        totalBytes: TOTAL_ASSET_BYTES,
         phase: 'download',
         label: '资源下载中',
       });
@@ -278,12 +272,14 @@
         var r = await fetchIntoCache(cache, url);
         if (r.bytes > 0) {
           loadedBytes += r.bytes;
-          knownTotalBytes += r.bytes;
+        } else {
+          loadedBytes += avgPerItem;
         }
       } catch (e) {
         try {
           await decodeImage(url);
         } catch (e2) {}
+        loadedBytes += avgPerItem;
       }
       done += 1;
       reportDownload();
@@ -294,8 +290,8 @@
       pct: 100,
       done: total,
       total: total,
-      loadedBytes: loadedBytes || total * AVG_BYTES,
-      totalBytes: knownTotalBytes || total * AVG_BYTES,
+      loadedBytes: TOTAL_ASSET_BYTES,
+      totalBytes: TOTAL_ASSET_BYTES,
       phase: 'done',
       label: '加载完成',
     });

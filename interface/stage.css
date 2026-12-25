@@ -937,6 +937,81 @@ html.title-video-off #title-screen .title-screen-video {
   background: rgba(255, 255, 255, 0.3);
 }
 
+#opening-panel.is-launching {
+  pointer-events: none;
+}
+
+#opening-panel.is-launching .opening-stage,
+#opening-panel.is-launching .opening-footer,
+#opening-panel.is-launching .opening-close {
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+
+#opening-panel .opening-launch-card {
+  position: fixed;
+  z-index: 20;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: #1c2230;
+  background-size: cover;
+  background-position: center;
+  border: 1.5px solid rgba(42, 111, 158, 0.72);
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.48),
+    0 0 0 1px rgba(255, 255, 255, 0.35);
+  will-change: left, top, width, height, opacity, border-color;
+  transition:
+    left 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.35s ease,
+    box-shadow 0.4s ease;
+}
+
+#opening-panel .opening-launch-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.08) 0%, rgba(16, 26, 40, 0.25) 100%);
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  pointer-events: none;
+}
+
+#opening-panel .opening-launch-card-sprite {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  height: auto;
+  max-height: 100%;
+  max-width: 100%;
+  width: auto;
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.38));
+  transition: opacity 0.4s ease;
+  pointer-events: none;
+}
+
+#opening-panel .opening-launch-card.is-expanded {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  border-color: transparent;
+  box-shadow: 0 0 0 transparent;
+}
+
+#opening-panel .opening-launch-card.is-expanded::after {
+  opacity: 1;
+}
+
+#opening-panel .opening-launch-card.is-expanded .opening-launch-card-sprite {
+  opacity: 0.92;
+}
 @media (max-width: 720px) {
   #opening-panel .opening-nav {
     width: 40px;

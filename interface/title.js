@@ -475,19 +475,31 @@
 
   function beginNewGameWithOpening(openingId) {
     var run = function () {
-      if (window.天青_opening_select && window.天青_opening_select.close) {
-        window.天青_opening_select.close();
-      }
-      closeSaves();
-      if (window.天青_settings && window.天青_settings.close) {
-        window.天青_settings.close();
-      }
-      hide(function () {
-        pulseStageEnter();
-        if (window.天青_app && window.天青_app.startNewGame) {
-          window.天青_app.startNewGame(openingId);
+      var startAfterHide = function () {
+        if (window.天青_opening_select && window.天青_opening_select.close) {
+          window.天青_opening_select.close();
         }
-      });
+        closeSaves();
+        if (window.天青_settings && window.天青_settings.close) {
+          window.天青_settings.close();
+        }
+        hide(function () {
+          pulseStageEnter();
+          if (window.天青_app && window.天青_app.startNewGame) {
+            window.天青_app.startNewGame(openingId);
+          }
+        });
+      };
+      if (
+        window.天青_opening_select &&
+        window.天青_opening_select.isOpen &&
+        window.天青_opening_select.isOpen() &&
+        window.天青_opening_select.launchExpand
+      ) {
+        window.天青_opening_select.launchExpand(startAfterHide);
+        return;
+      }
+      startAfterHide();
     };
     if (window.天青_save && window.天青_save.hasProgress && window.天青_save.hasProgress()) {
       confirmAsk('开始新游戏将清空当前进度，是否继续？', run);

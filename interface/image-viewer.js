@@ -69,12 +69,44 @@
     tools.dataset.t2iId = id;
     tools.querySelector('button').disabled = api.getJobState(id)?.status === 'generating';
   }
+  async function retryInline(id, host) {
+    if (!id) return;
+    const curState = api.getJobState(id);
+    if (curState && curState.status === 'generating') return;
+    const record = await store.getImageRecord(id).catch(() => null);
+    const state = api.getJobState(id) || {};
+    const source = state.prompt ? state : record || photos.get(id) || state;
+    const job = {
+      id,
+      scene: source.scene,
+      prompt: source.prompt,
+      ratio: source.ratio,
+      title: source.title,
+      mainMsgIndex: source.mainMsgIndex,
+      savedToGallery: record?.savedToGallery,
+      force: true,
+    };
+    if (!job.prompt) return open(id, '', 'edit');
+    if (!api.isSceneEnabled(job.scene)) {
+      if (window.天青_settings && window.天青_settings.toast) {
+        window.天青_settings.toast('请先在文生图设置中启用对应场景和生图通道');
+      }
+      return;
+    }
+    if (host && host.querySelector('.t2i-photo-placeholder')) {
+      host.innerHTML = placeholder(false);
+    }
+    api.enqueue(job);
+  }
   document.addEventListener('click', e => {
     const btn = e.target.closest('.iv-cg [data-iv], .t2i-photo-placeholder [data-iv]');
     if (!btn) return;
     e.stopPropagation();
     e.preventDefault();
-    open(btn.closest('[data-t2i-id]').dataset.t2iId, '', btn.dataset.iv);
+    const host = btn.closest('[data-t2i-id]');
+    if (!host) return;
+    if (btn.dataset.iv === 'retry') return retryInline(host.dataset.t2iId, host);
+    open(host.dataset.t2iId, '', btn.dataset.iv);
   }, true);
 
   function update() {

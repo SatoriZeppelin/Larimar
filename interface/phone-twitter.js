@@ -95,6 +95,199 @@
     else if (window.confirm(message)) remove();
   }
 
+  function normalizeMatchText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[\s\u3000"'“”‘’「」『』【】\[\]()（）《》<>.,!?;:，。！？；：、·…—-]+/g, '');
+  }
+
+  function stripDeleteNoise(s) {
+    return String(s || '')
+      .replace(/(?:请|帮我|把|将|立即|马上|刚才|刚刚|刚发的|刚刚发的|最新|上一条|那条|这条|一条|删除|删掉|移除|撤回|推文|推特|动态|帖子|微博|回复|评论|twitter|tweet|post|reply|comment|delete|remove|del)/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function bigramSimilarity(a, b) {
+    if (!a || !b) return 0;
+    if (a.length < 2 || b.length < 2) return b.indexOf(a) >= 0 ? 1 : 0;
+    var setA = Object.create(null);
+    var countA = 0;
+    for (var i = 0; i < a.length - 1; i++) {
+      var g = a.slice(i, i + 2);
+      if (!setA[g]) {
+        setA[g] = 1;
+        countA++;
+      }
+    }
+    var hit = 0;
+    var seen = Object.create(null);
+    for (var j = 0; j < b.length - 1; j++) {
+      var g2 = b.slice(j, j + 2);
+      if (setA[g2] && !seen[g2]) {
+        seen[g2] = 1;
+        hit++;
+      }
+    }
+    return countA ? hit / countA : 0;
+  }
+
+  /**
+   * 由主线/App 钩子 <twitter_delete|...> 直接删除指定推文或回复
+   * 支持：精确 id、latest/最新/刚发的、或正文关键词匹配
+   */
+  function deleteByHook(hookText) {
+    var raw = String(hookText || '').trim();
+    store = loadStore();
+    var tweets = store.tweets || [];
+    if (!tweets.length) return { deleted: false, reason: 'empty' };
+
+    var target = null;
+
+    // 1. 精确 ID 匹配（推文或评论）
+    for (var i = 0; i < tweets.length; i++) {
+      var tw = tweets[i];
+      if (!tw) continue;
+      if (raw && tw.id === raw) {
+        target = { type: 'tweet', tweetIndex: i, tweet: tw };
+        break;
+      }
+      var cmts = tw.comments || [];
+      for (var j = 0; j < cmts.length; j++) {
+        if (cmts[j] && raw && cmts[j].id === raw) {
+          target = { type: 'comment', tweetIndex: i, commentIndex: j, tweet: tw, comment: cmts[j] };
+          break;
+        }
+      }
+      if (target) break;
+    }
+
+    var wantReply = /(?:回复|评论|reply|comment)/i.test(raw);
+    var wantOfficial = /(?:官推|官方|天青|自己|制作人|我发|刚发的推)/i.test(raw);
+    var isLatestIntent = /^(?:latest|last|newest|最新|上一条|刚刚|刚发|刚才那条|最近一条)/i.test(raw);
+    var coreQuery = normalizeMatchText(stripDeleteNoise(raw));
+
+    // 2. 正文 / 作者模糊匹配
+    if (!target && coreQuery && !isLatestIntent) {
+      var bestScore = 0;
+      var handleMatch = raw.match(/@([a-zA-Z0-9_]+)/);
+      var wantHandle = handleMatch ? handleMatch[1].toLowerCase() : '';
+
+      for (var ti = 0; ti < tweets.length; ti++) {
+        var t = tweets[ti];
+        if (!t) continue;
+        var tNorm = normalizeMatchText((t.text || '') + ' ' + (t.name || '') + ' ' + (t.handle || ''));
+        var tBodyNorm = normalizeMatchText(t.text || '');
+        var score = 0;
+        if (tBodyNorm && (tBodyNorm.indexOf(coreQuery) >= 0 || (coreQuery.length >= 4 && coreQuery.indexOf(tBodyNorm) >= 0))) {
+          score = 100 + Math.min(coreQuery.length, tBodyNorm.length);
+        } else {
+          var sim = bigramSimilarity(coreQuery, tNorm);
+          if (sim >= 0.28) score = Math.round(sim * 80);
+        }
+        if (score > 0) {
+          if (wantHandle && String(t.handle || '').toLowerCase() === wantHandle) score += 25;
+          if (wantOfficial && isOfficial(t)) score += 15;
+          if (wantReply) score -= 10;
+          score += Math.max(0, 10 - ti) * 0.2;
+          if (score > bestScore) {
+            bestScore = score;
+            target = { type: 'tweet', tweetIndex: ti, tweet: t };
+          }
+        }
+
+        var list = t.comments || [];
+        for (var ci = 0; ci < list.length; ci++) {
+          var c = list[ci];
+          if (!c) continue;
+          var cNorm = normalizeMatchText((c.text || '') + ' ' + (c.name || '') + ' ' + (c.handle || ''));
+          var cBodyNorm = normalizeMatchText(c.text || '');
+          var cScore = 0;
+          if (cBodyNorm && (cBodyNorm.indexOf(coreQuery) >= 0 || (coreQuery.length >= 4 && coreQuery.indexOf(cBodyNorm) >= 0))) {
+            cScore = 100 + Math.min(coreQuery.length, cBodyNorm.length);
+          } else {
+            var cSim = bigramSimilarity(coreQuery, cNorm);
+            if (cSim >= 0.28) cScore = Math.round(cSim * 80);
+          }
+          if (cScore > 0) {
+            if (wantHandle && String(c.handle || '').toLowerCase() === wantHandle) cScore += 25;
+            if (wantOfficial && isOfficial(c)) cScore += 15;
+            if (wantReply) cScore += 20;
+            cScore += Math.max(0, 10 - ti) * 0.2 + ci * 0.05;
+            if (cScore > bestScore) {
+              bestScore = cScore;
+              target = { type: 'comment', tweetIndex: ti, commentIndex: ci, tweet: t, comment: c };
+            }
+          }
+        }
+      }
+    }
+
+    // 3. 显式“最新/刚发的”或无具体关键词时，删除最新匹配项
+    if (!target && (isLatestIntent || !coreQuery)) {
+      if (wantReply) {
+        for (var rti = 0; rti < tweets.length && !target; rti++) {
+          var rt = tweets[rti];
+          var rcmts = (rt && rt.comments) || [];
+          for (var rci = rcmts.length - 1; rci >= 0; rci--) {
+            if (!wantOfficial || isOfficial(rcmts[rci])) {
+              target = { type: 'comment', tweetIndex: rti, commentIndex: rci, tweet: rt, comment: rcmts[rci] };
+              break;
+            }
+          }
+        }
+      }
+      if (!target) {
+        var pickIdx = -1;
+        if (wantOfficial) {
+          for (var oi = 0; oi < tweets.length; oi++) {
+            if (tweets[oi] && (isOfficial(tweets[oi]) || /^tw_post_/.test(String(tweets[oi].id || '')))) {
+              pickIdx = oi;
+              break;
+            }
+          }
+        }
+        if (pickIdx < 0) pickIdx = 0;
+        if (tweets[pickIdx]) {
+          target = { type: 'tweet', tweetIndex: pickIdx, tweet: tweets[pickIdx] };
+        }
+      }
+    }
+
+    if (!target) return { deleted: false, reason: 'not_found' };
+
+    var removedId = '';
+    var removedText = '';
+    if (target.type === 'comment') {
+      var parent = target.tweet;
+      removedId = target.comment.id || '';
+      removedText = target.comment.text || '';
+      parent.comments.splice(target.commentIndex, 1);
+      parent.replies = Math.max(parent.comments.length, (Number(parent.replies) || 0) - 1);
+      if (!saveStore(store)) {
+        store = loadStore();
+        return { deleted: false, reason: 'save_failed' };
+      }
+      if (activeTweetId === parent.id) renderDetail();
+      renderTweets();
+      refreshBadges();
+      toast('已删除 Twitter 回复');
+    } else {
+      removedId = target.tweet.id || '';
+      removedText = target.tweet.text || '';
+      store.tweets.splice(target.tweetIndex, 1);
+      if (store.readIds && removedId) delete store.readIds[removedId];
+      if (!saveStore(store)) {
+        store = loadStore();
+        return { deleted: false, reason: 'save_failed' };
+      }
+      if (activeTweetId === removedId) closeTweet();
+      renderTweets();
+      refreshBadges();
+      toast('已删除 Twitter 推文');
+    }
+    return { deleted: true, type: target.type, id: removedId, text: removedText };
+  }
   function defaultTweets() {
     return [];
   }
@@ -1296,6 +1489,7 @@
     loadStore: loadStore,
     saveStore: saveStore,
     prependTweets: prependTweets,
+    deleteByHook: deleteByHook,
     mergeTrends: mergeTrends,
     decayTrends: decayTrends,
     decayTrendsForMainLine: decayTrendsForMainLine,

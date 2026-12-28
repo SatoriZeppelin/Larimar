@@ -1427,6 +1427,135 @@
     }
   }
 
+  function normalizeLineMatchText(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/[\s\u3000"'“”‘’「」『』【】\[\]()（）《》<>.,!?;:，。！？；：、·…—-]+/g, '');
+  }
+
+  function stripLineDeleteNoise(s) {
+    return String(s || '')
+      .replace(/(?:请|帮我|把|将|立即|马上|刚才|刚刚|刚发的|刚刚发的|最新|上一条|那条|这条|一条|删除|删掉|移除|撤回|消息|聊天|私聊|line|msg|message|delete|remove|recall|del)/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function lineBigramSim(a, b) {
+    if (!a || !b) return 0;
+    if (a.length < 2 || b.length < 2) return b.indexOf(a) >= 0 ? 1 : 0;
+    var setA = Object.create(null);
+    var countA = 0;
+    for (var i = 0; i < a.length - 1; i++) {
+      var g = a.slice(i, i + 2);
+      if (!setA[g]) {
+        setA[g] = 1;
+        countA++;
+      }
+    }
+    var hit = 0;
+    var seen = Object.create(null);
+    for (var j = 0; j < b.length - 1; j++) {
+      var g2 = b.slice(j, j + 2);
+      if (setA[g2] && !seen[g2]) {
+        seen[g2] = 1;
+        hit++;
+      }
+    }
+    return countA ? hit / countA : 0;
+  }
+
+  /**
+   * 由主线/App 钩子 <line_delete|...> 删除/撤回一条 LINE 消息
+   * 支持：[chatId|]精确 id / latest / 最新 / 正文关键词
+   */
+  function deleteByHook(hookText) {
+    var raw = String(hookText || '').trim();
+    var data = loadStore();
+    var chats = (data && data.chats) || {};
+    var chatId = 'tianqing';
+    var query = raw;
+    var barIdx = raw.indexOf('|');
+    if (barIdx > 0) {
+      var candChat = raw.slice(0, barIdx).trim();
+      if (chats[candChat]) {
+        chatId = candChat;
+        query = raw.slice(barIdx + 1).trim();
+      }
+    }
+    var chat = chats[chatId];
+    var msgs = (chat && chat.messages) || [];
+    if (!msgs.length) return { deleted: false, reason: 'empty' };
+
+    var pickIdx = -1;
+    // 1. 精确 ID 匹配
+    for (var i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i] && query && String(msgs[i].id || '') === query) {
+        pickIdx = i;
+        break;
+      }
+    }
+
+    var wantMe = /(?:制作人|我发|自己发)/i.test(query);
+    var wantTq = /(?:天青|她发)/i.test(query);
+    var isLatestIntent = /^(?:latest|last|newest|最新|上一条|刚刚|刚发|刚才那条|最近一条)/i.test(query);
+    var coreQuery = normalizeLineMatchText(stripLineDeleteNoise(query));
+
+    // 2. 正文关键词匹配（优先最近）
+    if (pickIdx < 0 && coreQuery && !isLatestIntent) {
+      var bestScore = 0;
+      for (var j = msgs.length - 1; j >= 0; j--) {
+        var m = msgs[j];
+        if (!m) continue;
+        var body = m.text || m.sticker || m.photoPrompt || m.kind || '';
+        var norm = normalizeLineMatchText(body);
+        if (!norm) continue;
+        var score = 0;
+        if (norm.indexOf(coreQuery) >= 0 || (coreQuery.length >= 4 && coreQuery.indexOf(norm) >= 0)) {
+          score = 100 + Math.min(coreQuery.length, norm.length);
+        } else {
+          var sim = lineBigramSim(coreQuery, norm);
+          if (sim >= 0.28) score = Math.round(sim * 80);
+        }
+        if (score > 0) {
+          if (wantMe && m.me) score += 15;
+          if (wantTq && !m.me) score += 15;
+          score += (j / Math.max(1, msgs.length)) * 2;
+          if (score > bestScore) {
+            bestScore = score;
+            pickIdx = j;
+          }
+        }
+      }
+    }
+
+    // 3. 显式“最新/刚发的”或无关键词时删最近一条
+    if (pickIdx < 0 && (isLatestIntent || !coreQuery)) {
+      for (var k = msgs.length - 1; k >= 0; k--) {
+        var mk = msgs[k];
+        if (!mk) continue;
+        if (wantMe && !mk.me) continue;
+        if (wantTq && mk.me) continue;
+        pickIdx = k;
+        break;
+      }
+      if (pickIdx < 0) pickIdx = msgs.length - 1;
+    }
+
+    if (pickIdx < 0 || !msgs[pickIdx]) return { deleted: false, reason: 'not_found' };
+    var removed = msgs.splice(pickIdx, 1)[0];
+    if (typeof chat.unread === 'number' && chat.unread > msgs.length) {
+      chat.unread = msgs.length;
+    }
+    saveStore(data);
+    renderList();
+    renderRoomIfActive(chatId);
+    refreshBadges();
+    if (window.天青_settings && window.天青_settings.toast) {
+      window.天青_settings.toast('已删除 LINE 消息');
+    }
+    return { deleted: true, chatId: chatId, id: removed.id || '', text: removed.text || '' };
+  }
+
   window.天青_phone_line = {
     sheetHtml: sheetHtml,
     onOpen: onOpen,
@@ -1438,6 +1567,7 @@
     refreshBadges: refreshBadges,
     appendInboundMessages: appendInboundMessages,
     pushInboundMessage: pushInboundMessage,
+    deleteByHook: deleteByHook,
     trimToMainMsgIndex: trimToMainMsgIndex,
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,
     /** 私聊 · 填充 {{line_recent_message}}（最近 20 条，双方） */
@@ -1451,6 +1581,5 @@
     requestDmReply: requestDmReply,
     offerIncomingCall: offerIncomingCall,
   };
-
   setTimeout(refreshBadges, 0);
 })();

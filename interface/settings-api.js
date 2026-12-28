@@ -640,7 +640,7 @@
       }
     } catch (e) {
       var msg = String((e && e.message) || e || '连接失败');
-      setStatus(id, 'fail', msg.slice(0, 120));
+      setStatus(id, 'fail', msg);
       toast('连接失败');
       try {
         await api().testMessage({ profileId: id });
@@ -663,7 +663,7 @@
       setStatus(id, 'ok', '测试消息成功');
       toast('测试成功');
     } catch (e) {
-      setStatus(id, 'fail', String((e && e.message) || e || '失败').slice(0, 120));
+      setStatus(id, 'fail', String((e && e.message) || e || '失败'));
       toast('测试失败');
     } finally {
       busyId = '';

@@ -417,7 +417,7 @@
           try {
             parsed = JSON.parse(text);
           } catch (je) {
-            throw new Error('NovelAI 返回无效 JSON: ' + text.slice(0, 140));
+            throw new Error('NovelAI 返回无效 JSON: ' + text);
           }
           var b64 = (parsed.images && parsed.images[0]) || parsed.image;
           if (b64) return base64ToBlob(b64, 'image/png');
@@ -426,7 +426,7 @@
             (parsed.error && parsed.error.message) ||
             parsed.error ||
             parsed.detail;
-          throw new Error('NovelAI 返回错误: ' + (msg ? String(msg) : text.slice(0, 140)));
+          throw new Error('NovelAI 返回错误: ' + (msg ? String(msg) : text));
         } else if (/^<!doctype|^<html/i.test(text)) {
           var tm = text.match(/<title[^>]*>([^<]+)<\/title>/i);
           throw new Error(
@@ -495,7 +495,7 @@
   async function extractErrorText(res) {
     try {
       var txt = await res.text();
-      return txt.replace(/\s+/g, ' ').trim().slice(0, 200);
+      return txt.replace(/\s+/g, ' ').trim();
     } catch (e) {
       return '';
     }
@@ -531,7 +531,9 @@
       return base;
     }
     if (defaultTail === 'gemini') {
-      return /\/v1beta$/i.test(low) ? base : base + '/v1beta';
+      if (/\/v1beta$/i.test(low)) return base;
+      if (/\/v1$/i.test(low)) return base.replace(/\/v1$/i, '') + '/v1beta';
+      return base + '/v1beta';
     }
     if (/\/v\d+(?:beta)?$/i.test(low)) {
       return base + defaultTail;

@@ -4632,7 +4632,7 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
 
 #settings-panel .settings-api-status {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   min-height: 22px;
   margin: 4px 0 8px;
@@ -4641,6 +4641,14 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
   color: var(--set-black);
   font-size: 14px;
   font-weight: 700;
+}
+
+#settings-panel .settings-api-status .api-status-text {
+  min-width: 0;
+  flex: 1;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 #settings-panel .settings-api-col > .tq-check-row[for='cfg-api-auto-connect'] {

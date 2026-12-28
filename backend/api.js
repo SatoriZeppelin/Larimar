@@ -335,6 +335,8 @@
       q = u.slice(qi);
       u = u.slice(0, qi);
     }
+    u = u.replace(/\/v1\/v1beta(\/|$)/i, '/v1beta$1');
+    u = u.replace(/(\/v1beta)+(\/models)/i, '/v1beta$2');
     u = u.replace(/(\/v1)+(\/chat\/completions)$/i, '/v1$2');
     u = u.replace(/(\/v1)+(\/messages)$/i, '/v1$2');
     u = u.replace(/(\/v1)+(\/models)$/i, '/v1$2');
@@ -431,6 +433,17 @@
         pushUnique(urls, root);
         return urls;
       }
+      if (/\/v1beta$/i.test(root)) {
+        pushUnique(urls, root + '/models');
+        return urls;
+      }
+      if (rootEndsWithV1(root)) {
+        var noV1 = root.replace(/\/v1$/i, '');
+        if (noV1) pushUnique(urls, noV1 + '/v1beta/models');
+        pushUnique(urls, root + '/models');
+        if (noV1) pushUnique(urls, noV1 + '/models');
+        return urls;
+      }
       pushUnique(urls, root + '/v1beta/models');
       pushUnique(urls, root + '/models');
       return urls;
@@ -461,6 +474,9 @@
     if (protocol === 'gemini') {
       var mid = geminiModelId(model) || 'gemini-2.0-flash';
       var enc = encodeURIComponent(mid);
+      var suffix = cfg.stream
+        ? '/models/' + enc + ':streamGenerateContent?alt=sse'
+        : '/models/' + enc + ':generateContent';
       if (cfg.chatPath && String(cfg.chatPath).indexOf(mid) >= 0) {
         var isStreamPath = /streamGenerateContent/i.test(cfg.chatPath);
         if (!!cfg.stream === isStreamPath) {
@@ -468,12 +484,16 @@
         }
       }
       if (!root) return urls;
-      if (cfg.stream) {
-        pushUnique(urls, root + '/v1beta/models/' + enc + ':streamGenerateContent?alt=sse');
-        pushUnique(urls, root + '/models/' + enc + ':streamGenerateContent?alt=sse');
+      if (/\/v1beta$/i.test(root)) {
+        pushUnique(urls, root + suffix);
+      } else if (rootEndsWithV1(root)) {
+        var baseNoV1 = root.replace(/\/v1$/i, '');
+        if (baseNoV1) pushUnique(urls, baseNoV1 + '/v1beta' + suffix);
+        pushUnique(urls, root + suffix);
+        if (baseNoV1) pushUnique(urls, baseNoV1 + suffix);
       } else {
-        pushUnique(urls, root + '/v1beta/models/' + enc + ':generateContent');
-        pushUnique(urls, root + '/models/' + enc + ':generateContent');
+        pushUnique(urls, root + '/v1beta' + suffix);
+        pushUnique(urls, root + suffix);
       }
       return urls;
     }
@@ -616,8 +636,7 @@
     }
     var display = String(shortMsg || pretty || statusText || 'API 请求失败')
       .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 180);
+      .trim();
     var err = new Error(display);
     err.name = 'ApiError';
     err.status = status || 0;
@@ -750,8 +769,7 @@
       '连接失败：' +
       String(content || '')
         .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 160);
+        .trim();
     throw err;
   }
 
@@ -1054,12 +1072,12 @@
         var out = await runOne(url);
         if (out) return out;
       } catch (e) {
-        errors.push(url.replace(/^https?:\/\//, '') + ' → ' + String((e && e.message) || e).slice(0, 120));
+        errors.push(url.replace(/^https?:\/\//, '') + ' → ' + String((e && e.message) || e));
         if (isAbortError(e)) throw e;
         if (isDefinitiveUpstreamError(e)) break;
       }
     }
-    throw new Error(errors.slice(0, 5).join('\n') || '所有候选地址均失败');
+    throw new Error(errors.join('\n') || '所有候选地址均失败');
   }
 
   function buildTrialConfig(cfg, mode) {

@@ -10,10 +10,29 @@
     line: 'LINE',
     line_call: '通话',
     call: '通话',
+    line_delete: 'LINE 删除',
+    line_del: 'LINE 删除',
+    line_remove: 'LINE 删除',
+    line_recall: 'LINE 撤回',
     twitter: 'Twitter',
+    twitter_delete: 'Twitter 删除',
+    twitter_del: 'Twitter 删除',
+    twitter_remove: 'Twitter 删除',
     twitch: 'Twitch',
     agency: 'HOOK',
   };
+
+  function isTwitterDeleteApp(app) {
+    return app === 'twitter_delete' || app === 'twitter_del' || app === 'twitter_remove';
+  }
+
+  function isLineDeleteApp(app) {
+    return app === 'line_delete' || app === 'line_del' || app === 'line_remove' || app === 'line_recall';
+  }
+
+  function isInstantHook(h) {
+    return !!(h && (isTwitterDeleteApp(h.app) || isLineDeleteApp(h.app)));
+  }
 
   function parseHooks(raw) {
     if (window.天青_parse && typeof window.天青_parse.parseSummernightHooks === 'function') {
@@ -67,8 +86,14 @@
     if (h.app === 'line_call' || h.app === 'call') {
       return !!(window.天青_phone_line_generate && window.天青_phone_line_generate.generateCall);
     }
+    if (isLineDeleteApp(h.app)) {
+      return !!(window.天青_phone_line && typeof window.天青_phone_line.deleteByHook === 'function');
+    }
     if (h.app === 'twitter') {
       return !!(window.天青_phone_twitter_generate && window.天青_phone_twitter_generate.generateFromHook);
+    }
+    if (isTwitterDeleteApp(h.app)) {
+      return !!(window.天青_phone_twitter && typeof window.天青_phone_twitter.deleteByHook === 'function');
     }
     if (h.app === 'twitch') {
       return !!(window.天青_phone_twitch_generate && window.天青_phone_twitch_generate.generateFromHook);
@@ -130,6 +155,24 @@
     return gen.generateFromHook(hookText, { secondary: !!secondary });
   }
 
+  function runTwitterDeleteHook(hookText) {
+    var tw = window.天青_phone_twitter;
+    if (!tw || typeof tw.deleteByHook !== 'function') {
+      console.warn('[hooks] Twitter 删除模块未就绪');
+      return null;
+    }
+    return tw.deleteByHook(hookText);
+  }
+
+  function runLineDeleteHook(hookText) {
+    var line = window.天青_phone_line;
+    if (!line || typeof line.deleteByHook !== 'function') {
+      console.warn('[hooks] LINE 删除模块未就绪');
+      return null;
+    }
+    return line.deleteByHook(hookText);
+  }
+
   /**
    * 解析 AI 原文中的钩子并异步执行（不阻塞主线）
    * secondary: true → 二级，不再附带 HOOK、也不再向下派发
@@ -141,18 +184,21 @@
     var secondary = !!opts.secondary;
     var hooks = parseHooks(raw).filter(isRunnableHook);
     if (opts.source === 'line') {
-      hooks = hooks.filter(function (h) { return h.app === 'line' || h.app === 'line_call' || h.app === 'call'; });
+      hooks = hooks.filter(function (h) {
+        return h.app === 'line' || h.app === 'line_call' || h.app === 'call' || isLineDeleteApp(h.app);
+      });
     }
     if (!hooks.length) return [];
 
     var total = hooks.length;
+    var hasAsyncHook = hooks.some(function (h) { return !isInstantHook(h); });
     var results = [];
-    dispatchDepth += 1;
+    if (hasAsyncHook) dispatchDepth += 1;
     try {
       for (var i = 0; i < hooks.length; i++) {
         var h = hooks[i];
         var index = i + 1;
-        setAppProgress(true, index, total, h.app);
+        if (!isInstantHook(h)) setAppProgress(true, index, total, h.app);
         console.info(
           '[hooks] ' +
             (secondary ? '二级 ' : '') +
@@ -168,21 +214,27 @@
             results.push(await runLineHook(h.text, secondary));
           } else if (h.app === 'line_call' || h.app === 'call') {
             results.push(await runLineCallHook(h.text, secondary));
+          } else if (isLineDeleteApp(h.app)) {
+            results.push(runLineDeleteHook(h.text));
           } else if (h.app === 'twitter') {
             results.push(await runTwitterHook(h.text, secondary));
+          } else if (isTwitterDeleteApp(h.app)) {
+            results.push(runTwitterDeleteHook(h.text));
           } else if (h.app === 'twitch') {
             results.push(await runTwitchHook(h.text, secondary));
           }
         } catch (e) {
-          console.warn('[hooks] ' + appLabel(h.app) + ' 生成失败', e);
+          console.warn('[hooks] ' + appLabel(h.app) + ' 执行失败', e);
           results.push(null);
         }
       }
     } finally {
-      dispatchDepth -= 1;
-      if (dispatchDepth < 1) {
-        dispatchDepth = 0;
-        setAppProgress(false);
+      if (hasAsyncHook) {
+        dispatchDepth -= 1;
+        if (dispatchDepth < 1) {
+          dispatchDepth = 0;
+          setAppProgress(false);
+        }
       }
     }
     return results;

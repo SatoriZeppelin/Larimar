@@ -9,14 +9,16 @@
   padding: 0;
   border: none;
   overflow: hidden;
-  background: #1b1b1b;
+  background: rgba(10, 14, 20, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: white;
   font: 14px system-ui, sans-serif;
   color-scheme: dark;
 }
 #gen-viewer[open] { display: flex; flex-direction: column; }
 #gen-viewer [hidden], #gen-viewer .iv-note:empty { display: none; }
-#gen-viewer::backdrop { background: #111; }
+#gen-viewer::backdrop { background: transparent; }
 .iv-canvas {
   display: flex;
   align-items: center;
@@ -49,7 +51,7 @@
   padding: 0 9px;
   border: 0;
   border-radius: 6px;
-  background: rgba(20,20,20,.72);
+  background: rgba(18, 22, 28, 0.52);
   color: #fafafa;
   font: 500 13px system-ui, sans-serif;
   cursor: pointer;
@@ -64,13 +66,12 @@
   gap: clamp(2px, 1.6vw, 20px);
   min-height: 52px;
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgba(12,12,12,.74);
-  backdrop-filter: blur(14px);
+  background: transparent;
 }
 #gen-viewer .iv-bar button { background: transparent; height: 40px; min-width: 40px; font-size: 15px; }
 .iv-bar output { width: 4em; text-align: center; font-variant-numeric: tabular-nums; }
 .iv-bar i { height: 20px; width: 1px; background: #ffffff38; }
-#gen-viewer button:enabled:hover, .iv-cg button:enabled:hover, .t2i-photo-placeholder button[data-iv]:hover { background: #454545; }
+#gen-viewer button:enabled:hover, .iv-cg button:enabled:hover, .t2i-photo-placeholder button[data-iv]:hover { background: rgba(255, 255, 255, 0.16); }
 #gen-viewer button:disabled, .iv-cg button:disabled { opacity: .4; cursor: default; }
 .iv-note {
   position: absolute;

@@ -16,6 +16,9 @@
   var T2I_SPEC_VER_KEY = 'tq_plus_prompt_t2i_spec_ver';
   var T2I_SPEC_SIG_KEY = 'tq_plus_prompt_t2i_spec_sig';
   var T2I_SPEC_VER = 1;
+  var APP_HOOK_UID = 'wb_mrvuapk0_zd74';
+  var APP_HOOK_SIG_KEY = 'tq_plus_prompt_app_hook_sig';
+  var APP_HOOK_VER = 1;
   var STAT_DATA_UID = 'tq_locked_stat_data';
   var BASE_BOOK_ID = 'book_base';
   var BASE_BOOK_NAME = '默认提示词';
@@ -467,6 +470,38 @@
     try {
       localStorage.setItem(T2I_SPEC_VER_KEY, String(T2I_SPEC_VER));
       localStorage.setItem(T2I_SPEC_SIG_KEY, sig);
+    } catch (e) {}
+    return changed;
+  }
+  function migrateAppHookSpec() {
+    var def = loadDefaultPromptEntries();
+    var defEntry = def.find(function (e) {
+      return e && (e.uid === APP_HOOK_UID || String(e.comment || '').trim() === 'APP');
+    });
+    if (!defEntry || !defEntry.content) return false;
+    var sig = APP_HOOK_VER + ':' + hashText(defEntry.content);
+    try {
+      if (localStorage.getItem(APP_HOOK_SIG_KEY) === sig) return false;
+    } catch (e) {}
+    var changed = false;
+    books().forEach(function (b) {
+      if (!b || !Array.isArray(b.entries)) return;
+      b.entries.forEach(function (e) {
+        if (!e) return;
+        if (e.uid === APP_HOOK_UID || String(e.comment || '').trim() === 'APP') {
+          if (e.content !== defEntry.content) {
+            e.content = defEntry.content;
+            changed = true;
+          }
+        }
+      });
+    });
+    if (changed) {
+      saveStore();
+      console.info('[天青 提示词] 已同步 APP 钩子规范');
+    }
+    try {
+      localStorage.setItem(APP_HOOK_SIG_KEY, sig);
     } catch (e) {}
     return changed;
   }
@@ -1970,6 +2005,7 @@
     migrateDropFameStage();
     migrateGalFormat();
     migrateT2iCoreSpec();
+    migrateAppHookSpec();
     var svg = window.天青_svg;
     if (svg && svg.importIcon) svg.mount($('btn-prompt-import-icon'), svg.importIcon);
     if (svg && svg.exportIcon) svg.mount($('btn-prompt-export-icon'), svg.exportIcon);

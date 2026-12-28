@@ -521,6 +521,7 @@
           toggleCardSelection(item.id);
           return;
         }
+        if (selectable && item.id) return window.天青_viewer.open(item.id, item.url);
         openPreview(item.name, item.url, fit);
       });
       frag.appendChild(card);

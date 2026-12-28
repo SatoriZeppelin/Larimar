@@ -1055,6 +1055,8 @@
 
         setJobState(id, {
           status: 'generating',
+          prompt: job.prompt,
+          error: '',
           scene: scene,
           ratio: normalizeRatio(job.ratio),
           title: job.title || '',
@@ -1068,7 +1070,7 @@
           skipAnchor: !!job.skipAnchor,
         });
         var cfg = loadConfig();
-        var savedToGallery = !!cfg.autoSave;
+        var savedToGallery = !!cfg.autoSave || !!job.savedToGallery;
         var url = '';
         if (store) {
           var saved = await store.putImage(id, res.blob, {

@@ -1597,12 +1597,21 @@ html.title-video-off #title-screen .title-screen-video {
   user-select: none;
   opacity: 1;
 }
-/* 正文生成中：左上角 Apple 风格加载圈 */
-#gal-generating {
+/* 切换按钮隐藏时，生成提示自动靠左。 */
+.stage-status-row {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 32;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+#gal-generating {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1646,6 +1655,8 @@ html.title-video-off #title-screen .title-screen-video {
 }
 
 #gal-generating .gal-gen-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
   flex: 0 1 auto;
   white-space: nowrap;
 }
@@ -1855,10 +1866,8 @@ html.tq-cg-hide-toolbar #stage.is-cg-view #gal-toolbar-dock {
 }
 
 #btn-cg-swap {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-  z-index: 35;
+  flex: none;
+  pointer-events: auto;
   width: 42px;
   height: 42px;
   margin: 0;
@@ -9182,11 +9191,30 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
   padding: 7px 12px;
   font-size: 13px;
 }
-#settings-panel .t2i-checks-grid {
+#settings-panel .t2i-checks-grid,
+#settings-panel .t2i-checks-channels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 16px;
+}
+
+#settings-panel .t2i-checks-grid {
   margin-bottom: 10px;
+}
+
+#settings-panel .t2i-checks-channels {
+  grid-column: 1 / -1;
+  border-top: 1px solid rgba(100, 130, 150, 0.24);
+  padding: 10px 0 0 12px;
+}
+
+#settings-panel .t2i-checks-grid input:disabled ~ span {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+#settings-panel .t2i-checks-grid .tq-check-row:has(input:disabled) {
+  cursor: not-allowed;
 }
 
 #settings-panel .t2i-checks-grid .tq-check-row {
@@ -9341,11 +9369,16 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
   gap: 8px;
 }
 
+#cg .iv-cg {
+  top: calc(max(14px, env(safe-area-inset-top)) + 52px);
+  left: max(14px, env(safe-area-inset-left));
+}
+
 #cg.is-generating::after {
   content: '正在绘制 CG…';
   position: absolute;
   right: 18px;
-  top: 16px;
+  top: calc(max(14px, env(safe-area-inset-top)) + 56px);
   z-index: 4;
   padding: 6px 12px;
   border-radius: 999px;

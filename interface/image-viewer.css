@@ -1,0 +1,114 @@
+#gen-viewer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  overflow: hidden;
+  background: #1b1b1b;
+  color: white;
+  font: 14px system-ui, sans-serif;
+  color-scheme: dark;
+}
+#gen-viewer[open] { display: flex; flex-direction: column; }
+#gen-viewer [hidden], #gen-viewer .iv-note:empty { display: none; }
+#gen-viewer::backdrop { background: #111; }
+.iv-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  touch-action: none;
+  cursor: grab;
+}
+.iv-canvas:active { cursor: grabbing; }
+#gen-viewer img { flex: none; width: auto; height: auto; max-width: none; max-height: none; user-select: none; }
+.iv-top, .iv-cg {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  gap: 6px;
+  z-index: 4;
+}
+.iv-top { right: max(12px, env(safe-area-inset-right)); justify-content: space-between; pointer-events: none; }
+.iv-top button { pointer-events: auto; }
+#gen-viewer button, .iv-cg button, .t2i-photo-placeholder button[data-iv] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(20,20,20,.72);
+  color: #fafafa;
+  font: 500 13px system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+[data-iv] svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.iv-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 1.6vw, 20px);
+  min-height: 52px;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: rgba(12,12,12,.74);
+  backdrop-filter: blur(14px);
+}
+#gen-viewer .iv-bar button { background: transparent; height: 40px; min-width: 40px; font-size: 15px; }
+.iv-bar output { width: 4em; text-align: center; font-variant-numeric: tabular-nums; }
+.iv-bar i { height: 20px; width: 1px; background: #ffffff38; }
+#gen-viewer button:enabled:hover, .iv-cg button:enabled:hover, .t2i-photo-placeholder button[data-iv]:hover { background: #454545; }
+#gen-viewer button:disabled, .iv-cg button:disabled { opacity: .4; cursor: default; }
+.iv-note {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%,-50%);
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #111d;
+  text-align: center;
+  pointer-events: none;
+}
+#gen-viewer .iv-editor {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(520px,92%);
+  height: fit-content;
+  max-height: 94%;
+  overflow: auto;
+  background: #242527;
+  box-shadow: 0 0 0 100vmax #0008;
+  border: 1px solid #ffffff26;
+  border-radius: 14px;
+  padding: 20px;
+}
+.iv-editor label { font-size: 16px; font-weight: 600; }
+#gen-viewer textarea { display: block; box-sizing: border-box; width: 100%; margin: 16px 0; padding: 12px; border: 1px solid #ffffff40; border-radius: 8px; color: white; background: #151618; font: 16px/1.5 system-ui; user-select: text; resize: vertical; }
+.iv-editor div { display: flex; gap: 10px; justify-content: flex-end; }
+#gen-viewer .iv-editor button[type=submit] { background: #266ba1; padding: 0 15px; }
+.t2i-photo-placeholder.is-error { position: relative; min-width: 146px; padding-top: 46px; }
+.t2i-photo-placeholder button[data-iv] { position: absolute; top: 5px; left: 5px; height: 32px; padding: 0 6px; }
+.t2i-photo-placeholder button[data-iv=edit] { left: auto; right: 5px; }
+@media (max-width: 480px) {
+  .iv-bar { gap: 0; justify-content: space-evenly; }
+  #gen-viewer .iv-bar button { min-width: 0; padding: 0 5px; width: 13%; height: 46px; }
+  .iv-bar i { display: none; }
+  .iv-bar output { font-size: 12px; }
+}

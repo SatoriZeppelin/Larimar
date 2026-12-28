@@ -64,7 +64,6 @@
   }
   async function putImage(id, blob, meta) {
     if (!id || !blob) throw new Error('无效的图片存储参数');
-    revokeUrl(id);
     var m = meta || {};
     var record = {
       id: String(id),
@@ -94,6 +93,7 @@
       };
     });
 
+    revokeUrl(id);
     var url = URL.createObjectURL(blob);
     urlCache[record.id] = url;
     return { record: record, url: url };

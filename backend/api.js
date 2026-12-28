@@ -92,7 +92,8 @@
         profiles.push(normalizeConfig(createProfile(p)));
       });
     } else {
-      profiles.push(normalizeConfig(createProfile({ name: '默认' })));
+      /* 首次保存前，渲染和保存会分别读取配置，必须指向同一张卡片。 */
+      profiles.push(normalizeConfig(createProfile({ id: 'p_default', name: '默认' })));
     }
     var activeProfileId = String(store.activeProfileId || '').trim();
     var defaultProfileId = String(store.defaultProfileId || '').trim();

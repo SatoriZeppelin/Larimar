@@ -435,6 +435,7 @@
 
   function paintCgImage(name) {
     activePaintCgName = name || '';
+    window.天青_viewer.attachCg($('cg'), name);
     if (!name) {
       setCgGeneratingFlag(false);
       applyCgUrl('');

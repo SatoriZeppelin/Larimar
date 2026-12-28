@@ -615,8 +615,9 @@
     }
     if (m.type === 'photo') {
       var pid = String(m.photoId || '');
+      window.天青_viewer.rememberPhoto(m, 'line');
       var st = window.天青_t2i && window.天青_t2i.getJobState ? window.天青_t2i.getJobState(pid) : null;
-      if (st && st.status === 'done' && st.url) {
+      if (st && st.url) {
         return (
           '<div class="tq-line__bubble tq-line__bubble--photo">' +
           '<div class="line-gen-photo-wrap" data-t2i-id="' + esc(pid) + '">' +
@@ -628,9 +629,7 @@
       return (
         '<div class="tq-line__bubble tq-line__bubble--photo">' +
         '<div class="line-gen-photo-wrap" data-t2i-id="' + esc(pid) + '">' +
-        '<div class="t2i-photo-placeholder' + (isErr ? ' is-error' : '') + '">' +
-        (isErr ? '图片生成失败' : '正在加载图片…') +
-        '</div></div></div>'
+        window.天青_viewer.placeholder(isErr) + '</div></div>'
       );
     }
     return '<div class="tq-line__bubble">' + esc(m.text) + '</div>';
@@ -990,8 +989,8 @@
       window.天青_image_store.getImageUrl(pid).then(function (url) {
         if (url && wrap.isConnected) {
           applyLinePhotoUrl(wrap, url);
-        }
-      });
+        } else if (!url) window.天青_viewer.missing(wrap);
+      }).catch(function () { window.天青_viewer.missing(wrap); });
     });
   }
 
@@ -1279,7 +1278,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (window.天青_settings_image && window.天青_settings_image.openPreview) {
-          window.天青_settings_image.openPreview('LINE 图片', previewImg.src, 'contain');
+          window.天青_viewer.open(previewImg.closest('[data-t2i-id]').dataset.t2iId, previewImg.src);
         }
         return;
       }
@@ -1320,14 +1319,11 @@
         if (!d || !d.id || d.scene !== 'line') return;
         var msgsEl = document.getElementById('tq-line-messages');
         if (!msgsEl) return;
-        var wrap = msgsEl.querySelector('.line-gen-photo-wrap[data-t2i-id="' + d.id + '"]');
-        if (!wrap) return;
-        if (d.status === 'done' && d.url) {
-          applyLinePhotoUrl(wrap, d.url);
-          msgsEl.scrollTop = msgsEl.scrollHeight;
-        } else if (d.status === 'error') {
-          wrap.innerHTML = '<div class="t2i-photo-placeholder is-error">图片生成失败</div>';
-        }
+        msgsEl.querySelectorAll('.line-gen-photo-wrap[data-t2i-id]').forEach(function (wrap) {
+          if (wrap.dataset.t2iId !== d.id) return;
+          if (d.status === 'done' && d.url) applyLinePhotoUrl(wrap, d.url);
+          else if (!wrap.querySelector('img')) wrap.innerHTML = window.天青_viewer.placeholder(d.status === 'error');
+        });
       });
     }
     var input = document.getElementById('tq-line-input');

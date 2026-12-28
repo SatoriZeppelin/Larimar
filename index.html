@@ -10,7 +10,8 @@
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=ZCOOL+QingKe+HuangYou&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="interface/stage.css?v=20260910n" />
+    <link rel="stylesheet" href="interface/stage.css?v=20260910p" />
+    <link rel="stylesheet" href="interface/image-viewer.css" />
     <link rel="stylesheet" href="interface/phone.css?v=20260720j" />
     <link rel="stylesheet" href="interface/phone-line.css?v=20260909a" />
     <link rel="stylesheet" href="interface/phone-twitter.css?v=20260903d" />
@@ -122,10 +123,6 @@
     </div>
 
     <div id="stage">
-      <div id="gal-generating" class="gal-generating" hidden aria-live="polite">
-        <span class="gal-gen-spinner" aria-hidden="true"></span>
-        <span class="gal-gen-label">正在生成正文</span>
-      </div>
       <div id="bg">
         <div class="bg-layer show" id="bgA"></div>
         <div class="bg-layer" id="bgB"></div>
@@ -144,15 +141,21 @@
         <div class="layer" id="layA"><img alt="立绘" /></div>
         <div class="layer" id="layB"><img alt="立绘" /></div>
       </div>
-      <button
-        type="button"
-        id="btn-cg-swap"
-        title="切换 CG / 舞台"
-        aria-label="切换 CG / 舞台"
-        aria-pressed="false"
-        disabled
-        hidden
-      ></button>
+      <div class="stage-status-row">
+        <button
+          type="button"
+          id="btn-cg-swap"
+          title="切换 CG / 舞台"
+          aria-label="切换 CG / 舞台"
+          aria-pressed="false"
+          disabled
+          hidden
+        ></button>
+        <div id="gal-generating" class="gal-generating" hidden aria-live="polite">
+          <span class="gal-gen-spinner" aria-hidden="true"></span>
+          <span class="gal-gen-label">正在生成正文</span>
+        </div>
+      </div>
       <div id="dialogue">
         <div id="dlg-body">
           <div id="speaker">天青</div>
@@ -1751,8 +1754,9 @@
     <script src="backend/state.js"></script>
     <script src="backend/persona.js"></script>
     <script src="backend/api.js?v=20260907d"></script>
-    <script src="backend/image-store.js?v=20260910m"></script>
-    <script src="backend/t2i.js?v=20260910n"></script>
+    <script src="backend/image-store.js?v=20260910p"></script>
+    <script src="backend/t2i.js?v=20260910p"></script>
+    <script src="interface/image-viewer.js"></script>
     <script src="backend/preset.js"></script>
     <script src="backend/stat-data.js"></script>
     <script src="backend/prompt-builder.js?v=20260910d"></script>
@@ -1761,12 +1765,12 @@
     <script src="backend/chat.js?v=20260905a"></script>
     <script src="backend/hooks.js?v=20260908a"></script>
 
-    <script src="interface/stage.js?v=20260910d"></script>
+    <script src="interface/stage.js?v=20260910p"></script>
     <script src="interface/phone-apps.js?v=20260904b"></script>
     <script src="interface/phone-line-room-tools.js?v=20260909b"></script>
-    <script src="interface/phone-line.js?v=20260910d"></script>
+    <script src="interface/phone-line.js?v=20260910p"></script>
     <script src="interface/phone-line-generate.js?v=20260910a"></script>
-    <script src="interface/phone-twitter.js?v=20260910a"></script>
+    <script src="interface/phone-twitter.js?v=20260910p"></script>
     <script src="interface/phone-twitter-generate.js?v=20260910a"></script>
     <script src="interface/phone-twitch.js?v=20260903i"></script>
     <script src="interface/phone-twitch-generate.js?v=20260905a"></script>
@@ -1784,7 +1788,7 @@
     <script src="interface/settings-prompt.js?v=20260910g"></script>
     <script src="interface/settings-variable.js?v=20260903a"></script>
     <script src="backend/variable-commands.js?v=20260902g"></script>
-    <script src="interface/settings-image.js?v=20260910n"></script>
+    <script src="interface/settings-image.js?v=20260910p"></script>
     <script src="interface/settings-phone-sys.js?v=20260910e"></script>
     <script src="interface/settings-t2i.js?v=20260910o"></script>
     <script src="interface/settings-user.js"></script>

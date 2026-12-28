@@ -455,8 +455,9 @@
   function tweetPhotoHtml(t) {
     if (!t || !t.photoId) return '';
     var pid = String(t.photoId);
+    window.天青_viewer.rememberPhoto(t, 'twitter');
     var st = window.天青_t2i && window.天青_t2i.getJobState ? window.天青_t2i.getJobState(pid) : null;
-    if (st && st.status === 'done' && st.url) {
+    if (st && st.url) {
       return (
         '<div class="tw-gen-photo-wrap" data-t2i-id="' +
         esc(pid) +
@@ -472,11 +473,7 @@
       '<div class="tw-gen-photo-wrap" data-t2i-id="' +
       esc(pid) +
       '">' +
-      '<div class="t2i-photo-placeholder' +
-      (isErr ? ' is-error' : '') +
-      '">' +
-      (isErr ? '图片生成失败' : '正在加载图片…') +
-      '</div></div>'
+      window.天青_viewer.placeholder(isErr) + '</div>'
     );
   }
 
@@ -495,8 +492,8 @@
       window.天青_image_store.getImageUrl(pid).then(function (url) {
         if (url && wrap.isConnected) {
           applyTwPhotoUrl(wrap, url);
-        }
-      });
+        } else if (!url) window.天青_viewer.missing(wrap);
+      }).catch(function () { window.天青_viewer.missing(wrap); });
     });
   }
 
@@ -1125,7 +1122,7 @@
         e.preventDefault();
         e.stopPropagation();
         if (window.天青_settings_image && window.天青_settings_image.openPreview) {
-          window.天青_settings_image.openPreview('Twitter 配图', previewImg.src, 'contain');
+          window.天青_viewer.open(previewImg.closest('[data-t2i-id]').dataset.t2iId, previewImg.src);
         }
         return;
       }
@@ -1177,8 +1174,8 @@
         wraps.forEach(function (wrap) {
           if (d.status === 'done' && d.url) {
             applyTwPhotoUrl(wrap, d.url);
-          } else if (d.status === 'error') {
-            wrap.innerHTML = '<div class="t2i-photo-placeholder is-error">图片生成失败</div>';
+          } else if (!wrap.querySelector('img')) {
+            wrap.innerHTML = window.天青_viewer.placeholder(d.status === 'error');
           }
         });
       });

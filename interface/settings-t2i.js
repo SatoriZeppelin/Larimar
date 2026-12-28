@@ -117,6 +117,10 @@
   }
 
   function syncBranchVisualState(cfg) {
+    ['cfg-t2i-auto-save', 'cfg-t2i-cg-enabled', 'cfg-t2i-phone-enabled'].forEach(function (id) {
+      var input = $(id);
+      if (input) input.disabled = !cfg.enabled;
+    });
     var bCard = $('t2i-branch-banana');
     var nCard = $('t2i-branch-novelai');
     var bBody = $('t2i-banana-body');
@@ -307,28 +311,30 @@
     root.innerHTML =
       '<div class="t2i-layout">' +
       '  <div class="t2i-section">' +
-      '    <h3 class="settings-l3-title">文生图总控</h3>' +
+      '    <h3 class="settings-l3-title">文生图设置</h3>' +
       '    <div class="t2i-checks-grid">' +
       '      <label class="tq-check-row" for="cfg-t2i-enabled">' +
       '        <input type="checkbox" id="cfg-t2i-enabled" />' +
       '        <span class="tq-check-box" aria-hidden="true"></span>' +
-      '        <span class="tq-check-label">启用 AI 自动文生图</span>' +
-      '      </label>' +
-      '      <label class="tq-check-row" for="cfg-t2i-cg-enabled">' +
-      '        <input type="checkbox" id="cfg-t2i-cg-enabled" />' +
-      '        <span class="tq-check-box" aria-hidden="true"></span>' +
-      '        <span class="tq-check-label">主剧情 CG 动态生图</span>' +
-      '      </label>' +
-      '      <label class="tq-check-row" for="cfg-t2i-phone-enabled">' +
-      '        <input type="checkbox" id="cfg-t2i-phone-enabled" />' +
-      '        <span class="tq-check-box" aria-hidden="true"></span>' +
-      '        <span class="tq-check-label">手机 LINE / Twitter 自动配图</span>' +
+      '        <span class="tq-check-label">启用文生图</span>' +
       '      </label>' +
       '      <label class="tq-check-row" for="cfg-t2i-auto-save">' +
       '        <input type="checkbox" id="cfg-t2i-auto-save" />' +
       '        <span class="tq-check-box" aria-hidden="true"></span>' +
       '        <span class="tq-check-label">自动保存</span>' +
       '      </label>' +
+      '      <div class="t2i-checks-channels" role="group" aria-label="生图范围">' +
+      '      <label class="tq-check-row" for="cfg-t2i-cg-enabled">' +
+      '        <input type="checkbox" id="cfg-t2i-cg-enabled" />' +
+      '        <span class="tq-check-box" aria-hidden="true"></span>' +
+      '        <span class="tq-check-label">CG</span>' +
+      '      </label>' +
+      '      <label class="tq-check-row" for="cfg-t2i-phone-enabled">' +
+      '        <input type="checkbox" id="cfg-t2i-phone-enabled" />' +
+      '        <span class="tq-check-box" aria-hidden="true"></span>' +
+      '        <span class="tq-check-label">手机APP</span>' +
+      '      </label>' +
+      '      </div>' +
       '    </div>' +
       '  </div>' +
       '    <div class="t2i-branch-card" id="t2i-branch-banana">' +

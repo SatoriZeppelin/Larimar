@@ -14,9 +14,24 @@
 ```
 
 - 不依赖 SillyTavern / MVU，可单独部署（含 GitHub Pages）
-- API 默认浏览器直连（需密钥）；遇 CORS 时可另开 `proxy/` 本地中转
+- 文字 API 由浏览器直连，支持 OpenAI、Claude 和 Gemini 格式，可分别为主线、LINE、Twitter 和直播绑定端点。
 - 系统图标等资源见 `resource/system.js`（Hugging Face 在线链接）
 - 将会在未来加入更多角色（maybe）
+## 文生图与图片查看
+
+1. 打开「设置 → 文生图」，配置 Banana/GPT 或 NovelAI，开启「启用文生图」。
+2. 按需勾选「CG」和「手机APP」（LINE、Twitter）。关闭总开关会禁用这两项和「自动保存」，不会清除勾选状态。
+3. 「自动保存」决定新生成的图片是否收录到本地图库。图片缓存在当前浏览器的 IndexedDB 中，清除站点数据可能丢失图片，重要图片请另行下载。
+
+生成失败时，点击左上角「重新生成」即可重试。打开生成图片后，可缩放、拖动、按 1:1 查看或向左旋转 90°。编辑窗口只显示本张图片的描述，不修改常驻风格词。确认重绘会再次调用生图接口，可能产生费用；成功后替换原图，失败时保留原图。
+
+点击「保存」可导出原图。电脑使用浏览器的下载目录；支持文件分享的手机可从系统分享菜单选择保存图像，否则回退为下载。
+
+## 文字 API 排障
+
+- **已填写地址却提示缺少 URL**：更新后刷新页面，在当前端点重新填写并连接。旧版首次配置时可能没有保存输入值。
+- **CORS / 405**：在浏览器开发者工具的「网络」中检查失败的是 `OPTIONS` 还是 `POST`。前者需检查预检请求和跨域响应头，后者需核对接口路径与请求方法。仅使用可信的中转服务，勿向公共代理发送密钥。
+- **报错只显示半段 JSON**：界面会截短错误摘要，不能据此判断响应是否完整。检查原始响应中的 `choices[0].message.content` 和 `finish_reason`，分享日志前请移除密钥与私人对话。
 
 ## TodoList
 
@@ -33,26 +48,25 @@
 - [x] 重构变量
 - [x] 手机界面（SNS、Twitter、直播、事务所）
 - [ ] 滑动重 roll
-- [x] API 报错正确显示
+- [x] API 基础错误提示
+- [x] 修复首次配置文字 API 时默认端点 ID 变化导致地址未保存的问题
+- [ ] 改进错误摘要：区分空正文、格式错误和网络失败，提供 CORS / 405 排查指引
+- [ ] 文字 API 按端点配置可信代理，验证流式输出兼容性
 - [x] Claude / Gemini 格式 API 适配
 - [x] API 设置页更新为多API端点储存
 - [x] 提示词页更新为世界书-条目格式
 - [x] LINE 私聊通话「连接」按钮：接入提示词钩子（`onCallConnect`）
 - [ ] 傻瓜式添加角色和图片（包括手机部分）
 - [ ] 手机端支持
-- [ ] 文生图支持（分 **CG 生图** 与 **Twitter 生图** 双管线）
-   - [ ] **共享基建**：
-     - [ ] `backend/api.js` 新增 `'image'` 路由与端点设置（OpenAI `/images/generations`、Gemini 生图、可选 NovelAI / SD WebUI / ComfyUI，经 `proxy/server.js` 转发）
-     - [ ] 新增 `backend/image-store.js`（IndexedDB 存储图片 Blob 与元数据 + ObjectURL 缓存，避免占满 `localStorage` 5MB 配额）
-     - [ ] 角色外观一致性方案（基于 `<character_profile_tianqing>` 的固定外貌特征描述词 + 可选参考立绘垫图）
-     - [ ] 异步非阻塞生图队列与并发/缓存清理管理
-   - [ ] **CG 生图（Galgame 剧情 CG 风格）**：
-     - [ ] 触发与解析（`backend/parse.js`）：`<CG|名>` 未命中 `window.天青_cg` 时自动回退生图，或解析 `<image>` / 剧情生图描述标签
-     - [ ] 提示词管线：锁定日系 Galgame 精致 CG 插画质感、16:9 横屏光影构图 + 角色外貌锁 + 当前剧情动作/情绪/场景注入
-     - [ ] 舞台渲染（`interface/stage.js`、`stage.css`）：`paintCgImage` 异步支持 IndexedDB URL、生成中占位加载态与成图淡入替换
-     - [ ] 图库管理（`interface/settings-image.js`）：生成 CG 写入画廊支持大图预览、单张重绘、下载与删除
-   - [ ] **Twitter 生图（日常抓拍 / SNS 配图风格）**：
-     - [ ] 解析与状态（`interface/phone-twitter-generate.js`）：为 `<twitter_account>` 扩展可选配图标签（如 `<twitter_media>`），推文对象仅存 `mediaId` / `mediaPrompt` / `mediaStatus`（注：涉及 `DEFAULT_PROMPTS.twitter` 正文改动需按规范由玩家确认或手动填入）
-     - [ ] 提示词管线：区分于 CG 的生活日常质感（自拍/排练室随拍/咖啡食物/演出后台花絮/路人视角街景，1:1 或 4:3 比例、自然光与生活构图）
-     - [ ] UI 渲染（`interface/phone-twitter.js`、`phone-twitter.css`）：时间线卡片与详情页嵌入图片容器、骨架屏加载态、失败重试按钮及点击灯箱查看大图
+- [x] 生图通道：Banana/GPT 与 NovelAI，支持 NovelAI 采样参数配置
+- [x] 动态 CG、LINE 和 Twitter 异步配图，支持分场景开关
+- [x] 本地图库：IndexedDB 缓存、自动收录、多选删除
+- [x] 生成图片查看器：缩放、拖动、1:1、左旋、导出原图
+- [x] 失败重试、单图提示词编辑与重绘
+- [x] CG / GAL 切换按钮与生成提示分开布局
+- [ ] 手机真机验证：系统分享、保存到相册与下载回退
+- [ ] 角色外观一致性：参考立绘、区分剧情 CG 与手机随拍风格
+- [ ] 生图并发限制、缓存清理策略及 SD WebUI / ComfyUI 接入评估
+- [ ] 社交互动评估：玩家主动发推、LINE 发图、公开与私聊信息隔离、剧情回退
+- [ ] 直播配图评估：封面、背景或关键画面，回放复用及单场生图上限
 - [ ] 多人群聊

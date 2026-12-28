@@ -1150,11 +1150,58 @@
     return /(?:^|[^A-Za-z0-9_])X(?:[^A-Za-z0-9_]|$)/.test(s) || s.indexOf('Ｘ') >= 0;
   }
 
-  /**
-   * 手机 App LLM 共用上下文：
-   * 主线最近 1 轮全文 + 最近 5 轮摘要 + 最近 100 条私聊；
-   * 最近 1 轮正文或最近 50 条私聊命中关键词时附带直播/推文。
-   */
+  // 读取当前存档，不复制事件日志。删除或回退后以各 App 的记录为准。
+  function recentPhoneEvents(target, userText) {
+    var phone = window.天青_phone;
+    if (!phone || !phone.getCurrentMainAsstIndex) return '';
+    var end = phone.getCurrentMainAsstIndex();
+    var start = Math.max(-1, end - 4);
+    var events = [];
+    function add(index, source, author, text) {
+      if (!Number.isInteger(index) || index < start || index > end || !text) return;
+      events.push([index, source, String(author || '').slice(0, 40), String(text).replace(/\s+/g, ' ').trim().slice(0, 280)]);
+    }
+    var twitter = window.天青_phone_twitter;
+    if (twitter && twitter.loadStore) {
+      var tweets = twitter.loadStore().tweets || [];
+      var posts = [], replies = [];
+      tweets.forEach(function (t, i) {
+        if (!t) return;
+        var body = (t.text || '') + (t.photoId ? ' [图片]' : '');
+        if (i < 3 || /^tw_post_/.test(t.id)) posts.push([t.mainMsgIndex, 'Twitter', t.handle, body]);
+        (t.comments || []).forEach(function (c) {
+          if (c && Number.isInteger(c.mainMsgIndex)) replies.push([c.mainMsgIndex, 'Twitter', c.handle,
+            '回复 @' + t.handle + '「' + body.slice(0, 48) + '」：' + c.text]);
+        });
+      });
+      posts.slice(0, 5).reverse().forEach(function (p) { add.apply(null, p); });
+      replies.sort(function (a, b) { return a[0] - b[0]; }).slice(-3).forEach(function (p) { add.apply(null, p); });
+    }
+    var twitch = window.天青_phone_twitch;
+    if (twitch && twitch.recentEvents) twitch.recentEvents().forEach(function (p) {
+      if (userText && p[1] === 'Twitch 弹幕' && userText.includes('[弹幕|' + p[2] + '|' + p[3] + ']')) return;
+      if (userText && p[1].startsWith('Twitch SC ¥') && userText.includes('[SC|' + p[2] + '|' + p[1].split('¥')[1] + '|' + p[3] + ']')) return;
+      add.apply(null, p);
+    });
+    if (target === 'main' && window.天青_phone_line) {
+      var chat = window.天青_phone_line.loadStore().chats.tianqing;
+      if (chat && chat.type !== 'group') (chat.messages || []).slice(-6).forEach(function (m) {
+        if (!m) return;
+        var text = m.type === 'photo' ? '[图片] ' + (m.me ? m.text || '' : '') : m.text || m.sticker || m.kind;
+        add(m.mainMsgIndex, 'LINE 私聊', m.me ? '制作人' : '天青', text);
+      });
+    }
+    events.sort(function (a, b) { return a[0] - b[0]; });
+    var limit = Math.min(900, Math.floor(getContextLength() / 8));
+    while (events.length) {
+      var payload = JSON.stringify({手机近期事件: events}).replace(/</g, '＜').replace(/>/g, '＞').replace(/\{\{/g, '｛｛');
+      if (estimateTokens(payload) <= limit) return payload;
+      events.shift();
+    }
+    return '';
+  }
+
+  // 公开渠道不读取私聊，也不拿私聊做关键词扫描。
   function buildPhoneSideContext(opts) {
     opts = opts || {};
     var chatId = opts.chatId || 'tianqing';
@@ -1177,13 +1224,14 @@
       sections.push('[主线最近 5 轮 · 摘要]\n' + summaryLines.join('\n'));
     }
 
-    var line100 = lineRecentText(chatId, 100);
+    var publicApp = opts.channel === 'twitter' || opts.channel === 'twitch';
+    var line100 = publicApp ? '' : lineRecentText(chatId, 100);
     if (line100) {
       sections.push('[最近 100 条私聊]\n' + line100);
     }
 
-    var scan = (full || '') + '\n' + lineRecentText(chatId, 50);
-    if (scanHasTwitch(scan)) {
+    var scan = (full || '') + '\n' + (publicApp ? '' : lineRecentText(chatId, 50));
+    if (!publicApp && scanHasTwitch(scan)) {
       var twitchApi = window.天青_phone_twitch;
       var liveText =
         twitchApi && typeof twitchApi.formatLastLiveForPrompt === 'function'
@@ -1206,8 +1254,12 @@
 
   function insertPhoneContextBeforeUser(messages, opts) {
     var pack = buildPhoneSideContext(opts);
-    if (!pack) return;
-    var msg = { role: 'system', content: pack };
+    if (pack) insertBeforeUser(messages, { role: 'system', content: pack });
+    var events = recentPhoneEvents((opts && opts.channel) || 'line');
+    if (events) insertBeforeUser(messages, { role: 'user', content: events });
+  }
+
+  function insertBeforeUser(messages, msg) {
     var idx = messages.length;
     for (var i = messages.length - 1; i >= 0; i--) {
       if (messages[i] && messages[i].role === 'user') {
@@ -1324,6 +1376,10 @@
     var fixedTokens =
       estimateMessagesTokens(shellMessages) + measureHistoryInjectionsTokens(wi, absolutePrompts, userText);
     var contextLength = getContextLength();
+    var events = opts.skipPhoneEvents ? '' : recentPhoneEvents('main', userText);
+    var eventMessage = { role: 'user', content: events };
+    if (events && contextLength - fixedTokens - estimateMessageTokens(eventMessage) < 512) events = '';
+    if (events) fixedTokens += estimateMessageTokens(eventMessage);
     var historyBudget = Math.max(512, contextLength - fixedTokens);
     var picked = selectHistoryByTokenBudget(savedHistory, userText, historyBudget);
     var history = picked.history;
@@ -1412,13 +1468,15 @@
         ? window.天青_stat_data.substituteStatDataMacros
         : null;
 
-    return messages.map(function (m) {
+    var result = messages.map(function (m) {
       var content = m.content;
       if (substitute && content != null && content !== '') {
         content = substitute(content);
       }
       return { role: m.role, content: content };
     });
+    if (events) insertBeforeUser(result, eventMessage);
+    return result;
   }
 
   /**
@@ -1609,7 +1667,7 @@
    * LINE / Twitter / Twitch 钩子共用组装：
    * - 系统设置 · 预设（仅正文条目，不含世界书 / chatHistory）
    * - 用户设定（人设）
-   * - 手机上下文（最近 1 轮全文 + 5 轮摘要 + 100 条私聊，按关键词附带直播/推文）
+   * - 主线与近期公开事件；仅 LINE 追加私聊记录
    * - 系统设置 · 手机 App 提示词（本轮 user，含钩子与游戏时间）
    * @param {{ linePrompt: string, chatId?: string }} opts
    */
@@ -1724,6 +1782,7 @@
   /** 兼容旧接口：拼成单条 system（调试用） */
   function buildSystemMessage(extraScanText) {
     var msgs = buildChatMessages({
+      skipPhoneEvents: true,
       userText: extraScanText || '',
       history: [],
     });
@@ -1742,6 +1801,7 @@
     opts = opts || {};
     return buildLineHookChatMessages({
       linePrompt: opts.twitterPrompt || opts.linePrompt || '',
+      channel: 'twitter',
       chatId: opts.chatId,
     });
   }
@@ -1751,6 +1811,7 @@
     opts = opts || {};
     return buildLineHookChatMessages({
       linePrompt: opts.twitchPrompt || opts.linePrompt || '',
+      channel: 'twitch',
       chatId: opts.chatId,
     });
   }

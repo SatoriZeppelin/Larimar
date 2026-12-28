@@ -140,6 +140,9 @@
     opts = opts || {};
     var secondary = !!opts.secondary;
     var hooks = parseHooks(raw).filter(isRunnableHook);
+    if (opts.source === 'line') {
+      hooks = hooks.filter(function (h) { return h.app === 'line' || h.app === 'line_call' || h.app === 'call'; });
+    }
     if (!hooks.length) return [];
 
     var total = hooks.length;
@@ -186,8 +189,8 @@
   }
 
   /** 一级 App 文段里的钩子 → 二级生成（不再附带 HOOK） */
-  async function dispatchSecondaryFromRaw(raw) {
-    return dispatchFromRaw(raw, { secondary: true });
+  async function dispatchSecondaryFromRaw(raw, source) {
+    return dispatchFromRaw(raw, { secondary: true, source: source });
   }
 
   window.天青_hooks = {

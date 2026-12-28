@@ -88,6 +88,9 @@
     enabled: true,
     cgEnabled: true,
     phoneEnabled: true,
+    twitchEnabled: false,
+    twitchDynamic: false,
+    twitchFrameLimit: 3,
     autoSave: true,
     /** 涉及天青出镜时是否补全外貌锚点（已移除 UI 开关，默认关闭） */
     characterAnchor: false,
@@ -207,6 +210,9 @@
       enabled: src.enabled !== false,
       cgEnabled: src.cgEnabled !== false,
       phoneEnabled: src.phoneEnabled !== false,
+      twitchEnabled: src.twitchEnabled === true,
+      twitchDynamic: src.twitchDynamic === true,
+      twitchFrameLimit: Math.floor(clampNum(src.twitchFrameLimit, 1, 6, DEFAULTS.twitchFrameLimit)),
       autoSave: src.autoSave !== false,
       characterAnchor: false,
       preferredProvider: pref,
@@ -285,6 +291,7 @@
     if (!cfg.banana.enabled && !cfg.novelai.enabled) return false;
     if (scene === 'cg') return !!cfg.cgEnabled;
     if (scene === 'line' || scene === 'twitter') return !!cfg.phoneEnabled;
+    if (scene === 'twitch') return cfg.twitchEnabled;
     return true;
   }
 

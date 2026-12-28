@@ -112,7 +112,8 @@
   function saveStore(data) {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(data));
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
 
   var CHAT_IDS = ['tianqing', 'group'];
@@ -746,7 +747,7 @@
     stampMainMsgIndex(msg);
     chat.messages.push(msg);
     var msgIndex = chat.messages.length - 1;
-    saveStore(store);
+    if (!saveStore(store)) return null;
     renderRoom();
     renderList();
     finalizeOutboundSend(chatId, msgIndex, verify);
@@ -757,6 +758,8 @@
     var tools = document.querySelector('.tq-line__room-tools');
     if (!tools) return;
     var isGroup = !!(chat && chat.type === 'group');
+    var photoBtn = document.getElementById('tq-line-photo');
+    if (photoBtn) photoBtn.hidden = isGroup;
     tools.classList.toggle('tq-line__room-tools--group', isGroup);
     var profileBtn = tools.querySelector('[data-line-tool="profile"]');
     if (profileBtn) {
@@ -820,6 +823,8 @@
       '<div class="tq-line__sticker-grid" id="tq-line-sticker-grid"></div>' +
       '<div class="tq-line__sticker-tabs" id="tq-line-sticker-tabs"></div></div>' +
       '<div class="tq-line__composer">' +
+      '<button type="button" class="tq-line__tool-btn" id="tq-line-photo" aria-label="发送图片" title="发送图片">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M4 18l5-5 3 3 4-5 5 6"/></svg></button>' +
       '<button type="button" class="tq-line__tool-btn" id="tq-line-emoji" aria-label="表情包" title="表情包">' +
       '<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><circle cx="9" cy="10.5" r="1.1" fill="currentColor"/><circle cx="15" cy="10.5" r="1.1" fill="currentColor"/><path d="M8.5 14.5c1.2 1.4 2.7 2 3.5 2s2.3-.6 3.5-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>' +
       '<div class="tq-line__input-wrap">' +
@@ -1083,6 +1088,19 @@
     scheduleDmReply(pendingReplyChatId);
   }
 
+  // 分享只起草，确认发送后才走正常的私聊与回复流程。
+  function draftTweet(post) {
+    var input = document.getElementById('tq-line-input');
+    if (!input || !post || !isActiveDm('tianqing')) return;
+    var quote = 'Twitter @' + post.handle + '：' + (post.text || '') + (post.photoId ? ' [图片]' : '');
+    var draft = activeChatId === 'tianqing' ? input.value.trim() : '';
+    window.天青_phone.openApp('line');
+    openChat('tianqing', { skipFocus: true });
+    input.value = (draft ? draft + ' ' : '') + quote;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus();
+  }
+
   function sendMessage() {
     var input = document.getElementById('tq-line-input');
     if (!input || !activeChatId) return;
@@ -1255,11 +1273,33 @@
     return false;
   }
 
+  function composePhoto() {
+    var id = activeChatId;
+    if (view !== 'room' || !id || !isActiveDm(id)) return;
+    var epoch = inboundEpoch;
+    var bind = getCurrentMainAsstIndex();
+    setStickerPanelOpen(false);
+    window.天青_phone_compose.open('line', bind, function (text, photo) {
+      if (!photo.photoId || epoch !== inboundEpoch || view !== 'room' || activeChatId !== id ||
+          !isActiveDm(id) || getCurrentMainAsstIndex() !== bind) return false;
+      var msg = Object.assign({ type: 'photo', text: text }, photo);
+      if (commitOutboundMessage(msg, function (m) { return m.photoId === msg.photoId; }) == null) return false;
+      scheduleDmReply(id);
+      return true;
+    });
+  }
+
   function bindOnce() {
     var root = document.querySelector('.tq-line[data-app-sheet="line"]');
     if (!root || root.dataset.lineBound) return;
     root.dataset.lineBound = '1';
     root.addEventListener('click', function (e) {
+      if (e.target.closest('#tq-line-photo')) {
+        e.preventDefault();
+        e.stopPropagation();
+        composePhoto();
+        return;
+      }
       var chatBtn = e.target.closest('[data-line-chat]');
       if (chatBtn) {
         e.preventDefault();
@@ -1317,7 +1357,7 @@
       window.addEventListener('tianqing-t2i-status', function (e) {
         var d = e && e.detail;
         if (!d || !d.id || d.scene !== 'line') return;
-        var msgsEl = document.getElementById('tq-line-messages');
+        var msgsEl = document.getElementById('tq-line-msgs');
         if (!msgsEl) return;
         msgsEl.querySelectorAll('.line-gen-photo-wrap[data-t2i-id]').forEach(function (wrap) {
           if (wrap.dataset.t2iId !== d.id) return;
@@ -1390,6 +1430,7 @@
   window.天青_phone_line = {
     sheetHtml: sheetHtml,
     onOpen: onOpen,
+    draftTweet: draftTweet,
     onBack: onBack,
     resetToInitial: resetToInitial,
     isInRoom: isInRoom,

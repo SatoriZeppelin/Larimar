@@ -33,14 +33,9 @@
     return isYoung() ? 'X' : 'Twitter';
   }
 
-  function producerName() {
-    try {
-      if (window.天青_persona && window.天青_persona.load) {
-        var d = window.天青_persona.load();
-        if (d && String(d.name || '').trim()) return String(d.name).trim();
-      }
-    } catch (e) {}
-    return '制作人';
+  var OFFICIAL = 'larimar_official';
+  function isOfficial(item) {
+    return !!item && String(item.handle || '').trim().replace(/^@/, '').toLowerCase() === OFFICIAL;
   }
 
   function tqAvatar() {
@@ -50,21 +45,54 @@
     return 'https://files.catbox.moe/08zgoe.jpg';
   }
 
-  function avatarSvg(name, color) {
-    var initial = String(name || '?').charAt(0);
-    var c = color || '#1d9bf0';
-    return (
-      'data:image/svg+xml;charset=utf-8,' +
-      encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
-          '<rect width="64" height="64" rx="32" fill="' +
-          c +
-          '"/>' +
-          '<text x="32" y="40" text-anchor="middle" fill="#fff" font-size="26" font-family="sans-serif" font-weight="700">' +
-          initial +
-          '</text></svg>',
-      )
-    );
+  function officialIdentity() {
+    return { name: '天青', handle: OFFICIAL, avatar: tqAvatar(), verified: true };
+  }
+
+  function composeTweet() {
+    var epoch = applyEpoch;
+    var bind = getCurrentMainAsstIndex();
+    window.天青_phone_compose.open('twitter', bind, function (text, photo) {
+      if (epoch !== applyEpoch || bind !== getCurrentMainAsstIndex()) return false;
+      var g = window.天青_phone_line.readGameParts();
+      var time = String(g.h).padStart(2, '0') + ':' + String(g.m).padStart(2, '0');
+      var tweet = Object.assign(officialIdentity(), photo, {
+        id: 'tw_post_' + Date.now(), text: text, time: time, timeFull: time + ' · 第' + g.day + '天',
+        likes: 0, replies: 0, reposts: 0, views: '0', comments: [],
+      });
+      if (!prependTweets([tweet], bind, true)) return false;
+      var pane = document.querySelector('[data-tw-pane="tweets"]');
+      if (pane) pane.scrollTop = 0;
+      return true;
+    });
+  }
+
+  function removeOfficial(commentId) {
+    var id = activeTweetId;
+    var epoch = applyEpoch;
+    function remove() {
+      if (epoch !== applyEpoch || activeTweetId !== id) return;
+      store = loadStore();
+      var tweet = findTweet(id);
+      if (!tweet) return;
+      if (commentId) {
+        var index = tweet.comments.findIndex(function (c) { return c.id === commentId && isOfficial(c); });
+        if (index < 0) return;
+        tweet.comments.splice(index, 1);
+        tweet.replies = Math.max(tweet.comments.length, (Number(tweet.replies) || 0) - 1);
+      } else {
+        if (!isOfficial(tweet)) return;
+        store.tweets.splice(store.tweets.indexOf(tweet), 1);
+        delete store.readIds[id];
+      }
+      if (!saveStore(store)) { store = loadStore(); return toast('删除失败，请检查存储空间'); }
+      if (commentId) renderDetail();
+      else closeTweet();
+      refreshBadges();
+    }
+    var message = commentId ? '删除天青官方账号的这条回复？' : '删除天青官方账号的这条推文及其回复？';
+    if (window.天青_settings && window.天青_settings.confirm) window.天青_settings.confirm(message, remove);
+    else if (window.confirm(message)) remove();
   }
 
   function defaultTweets() {
@@ -307,7 +335,8 @@
   function saveStore(store) {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(store));
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
 
   store = defaultStore();
@@ -441,6 +470,7 @@
       esc(c.text) +
       '</p>' +
       '<div class="tq-tw__actions tq-tw__actions--compact">' +
+      (isOfficial(c) && c.id ? '<button type="button" class="tw-remove" data-tw-remove="reply" data-comment-id="' + esc(c.id) + '">删除</button>' : '') +
       '<button type="button" class="tq-tw__act" data-act="c-reply" title="回复">' +
       iconReply() +
       '</button>' +
@@ -543,7 +573,7 @@
       '<span>' +
       esc(t.views || formatCount(t.likes * 8)) +
       '</span></button>' +
-      '<button type="button" class="tq-tw__act" data-act="share" title="分享">' +
+      '<button type="button" class="tq-tw__act" data-act="share" aria-label="转发到 LINE" title="转发到 LINE">' +
       iconShare() +
       '</button></div></div></article>'
     );
@@ -672,7 +702,7 @@
       '<button type="button" class="tq-tw__tab" role="tab" data-tw-tab="trends" aria-selected="false">趋势</button></div></div>' +
       '<div class="tq-tw__body">' +
       '<div class="tq-tw__pane is-on" data-tw-pane="tweets" role="tabpanel">' +
-      '<div class="tq-tw__compose-hint">首页 · For you</div>' +
+      '<div class="tq-tw__compose-hint tw-publish-row"><span>@' + OFFICIAL + '</span><button type="button" id="tw-publish">＋ 发推</button></div>' +
       '<div class="tq-tw__tweet-list" id="tq-tw-tweet-list"></div></div>' +
       '<div class="tq-tw__pane" data-tw-pane="trends" role="tabpanel" hidden>' +
       '<div class="tq-tw__trend-list" id="tq-tw-trend-list"></div></div></div></div>' +
@@ -684,7 +714,7 @@
       '<div class="tq-tw__detail-scroll" id="tq-tw-detail-scroll"></div>' +
       '<div class="tq-tw__composer">' +
       '<div class="tq-tw__avatar tq-tw__avatar--sm"><img id="tq-tw-composer-av" src="' +
-      esc(avatarSvg('制', '#1d9bf0')) +
+      esc(tqAvatar()) +
       '" alt="" /></div>' +
       '<input type="text" class="tq-tw__composer-input" id="tq-tw-composer-input" maxlength="280" placeholder="发布你的回复" autocomplete="off" />' +
       '<button type="button" class="tq-tw__composer-send" id="tq-tw-composer-send">回复</button></div></div></div></div>'
@@ -738,6 +768,7 @@
       '<p class="tq-tw__text tq-tw__text--lg">' +
       esc(t.text) +
       '</p>' +
+      tweetPhotoHtml(t) +
       '<div class="tq-tw__detail-time">' +
       esc(t.timeFull || t.time) +
       ' · <strong>' +
@@ -754,6 +785,7 @@
       formatCount(t.replies) +
       '</strong> 回复</span></div>' +
       '<div class="tq-tw__actions tq-tw__actions--detail" aria-label="互动">' +
+      (isOfficial(t) ? '<button type="button" class="tw-remove" data-tw-remove="post">删除</button>' : '') +
       '<button type="button" class="tq-tw__act" data-act="reply" title="回复">' +
       iconReply() +
       '</button>' +
@@ -763,13 +795,14 @@
       '<button type="button" class="tq-tw__act is-like" data-act="like" title="喜欢">' +
       iconLike() +
       '</button>' +
-      '<button type="button" class="tq-tw__act" data-act="share" title="分享">' +
+      '<button type="button" class="tq-tw__act" data-act="share" aria-label="转发到 LINE" title="转发到 LINE">' +
       iconShare() +
       '</button></div></article>' +
       '<div class="tq-tw__comments-label">回复</div>' +
       (comments.length
         ? comments.map(commentHtml).join('')
         : '<p class="tq-tw__empty tq-tw__empty--sm">还没有回复，来抢沙发吧。</p>');
+    hydrateTwitterPhotos(scroll);
   }
 
   function openTweet(id, focusComposer) {
@@ -777,11 +810,9 @@
     activeTweetId = id;
     setDetailOpen(true);
     renderDetail();
-    var detailScroll = document.getElementById('tq-tw-detail-scroll');
-    if (detailScroll) hydrateTwitterPhotos(detailScroll);
     var input = document.getElementById('tq-tw-composer-input');
     var av = document.getElementById('tq-tw-composer-av');
-    if (av) av.src = avatarSvg(producerName().charAt(0) || '制', '#1d9bf0');
+    if (av) { av.src = tqAvatar(); av.title = '@' + OFFICIAL; }
     if (input) {
       input.value = '';
       input.placeholder = '回复 @' + (findTweet(id).handle || '');
@@ -810,15 +841,14 @@
     if (!Array.isArray(t.comments)) t.comments = [];
     t.comments.push({
       id: 'c_' + Date.now(),
-      name: producerName(),
-      handle: 'producer',
-      avatar: avatarSvg(producerName().charAt(0) || '制', '#1d9bf0'),
+      name: '天青', handle: OFFICIAL, avatar: tqAvatar(), verified: true,
+      mainMsgIndex: getCurrentMainAsstIndex(),
       text: text,
       time: '刚刚',
       likes: 0,
     });
     t.replies = (Number(t.replies) || 0) + 1;
-    saveStore(store);
+    if (!saveStore(store)) { store = loadStore(); return toast('回复失败，请检查存储空间'); }
     input.value = '';
     renderDetail();
     var scroll = document.getElementById('tq-tw-detail-scroll');
@@ -948,6 +978,7 @@
 
   function trimToMainMsgIndex(maxIdx) {
     applyEpoch += 1;
+    var repliesChanged = false;
     maxIdx = typeof maxIdx === 'number' ? maxIdx : -1;
     store = loadStore();
     ensureReadMeta(store);
@@ -957,6 +988,14 @@
     var decaysBefore = (store.trendDecayEvents || []).length;
     store.tweets = (store.tweets || []).filter(function (t) {
       var idx = t && typeof t.mainMsgIndex === 'number' ? t.mainMsgIndex : 0;
+      if (t && Array.isArray(t.comments)) {
+        var before = t.comments.length;
+        t.comments = t.comments.filter(function (c) { return typeof c.mainMsgIndex !== 'number' || c.mainMsgIndex <= maxIdx; });
+        if (before !== t.comments.length) {
+          repliesChanged = true;
+          t.replies = Math.max(t.comments.length, (Number(t.replies) || 0) - before + t.comments.length);
+        }
+      }
       return idx <= maxIdx;
     });
     store.trendDeltas = (store.trendDeltas || []).filter(function (d) {
@@ -975,6 +1014,7 @@
       closeTweet();
     }
     var changed =
+      repliesChanged ||
       store.tweets.length !== tweetsBefore ||
       store.trendDeltas.length !== deltasBefore ||
       (store.trendDecayEvents || []).length !== decaysBefore;
@@ -992,7 +1032,7 @@
     return false;
   }
 
-  function prependTweets(tweets, bindIndex) {
+  function prependTweets(tweets, bindIndex, ownPost) {
     if (!tweets || !tweets.length) return;
     var bind = typeof bindIndex === 'number' ? bindIndex : getCurrentMainAsstIndex();
     store = loadStore();
@@ -1005,17 +1045,18 @@
     store.tweets = stamped.concat(store.tweets || []);
     store.v = STORE_VER;
     /* 正在看推文时间线时直接标已读，否则计入未读 */
-    if (isTwitterFeedVisible()) {
+    if (ownPost || isTwitterFeedVisible()) {
       stamped.forEach(function (t) {
         if (t && t.id) store.readIds[t.id] = true;
       });
     }
-    saveStore(store);
+    if (!saveStore(store)) { store = loadStore(); return false; }
     if (document.querySelector('.tq-tw-sheet .tq-tw')) {
       renderTweets();
       if (detailOpen && activeTweetId) renderDetail();
     }
     refreshBadges();
+    return true;
   }
 
   /**
@@ -1079,6 +1120,15 @@
     if (root.dataset.twBound === '1') return;
     root.dataset.twBound = '1';
     root.addEventListener('click', function (e) {
+      var removeBtn = e.target.closest('[data-tw-remove]');
+      if (removeBtn || e.target.closest('#tw-publish')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!removeBtn) composeTweet();
+        else if (removeBtn.dataset.twRemove === 'post') removeOfficial();
+        else if (removeBtn.dataset.commentId) removeOfficial(removeBtn.dataset.commentId);
+        return;
+      }
       var detailBack = e.target.closest('[data-tw-detail-back]');
       if (detailBack && root.contains(detailBack)) {
         e.preventDefault();
@@ -1133,6 +1183,11 @@
         var kind = act.getAttribute('data-act');
         var tweetCard = act.closest('[data-tweet-id]');
         var tid = tweetCard ? tweetCard.getAttribute('data-tweet-id') : '';
+        if (kind === 'share') {
+          var post = findTweet(tid);
+          if (post && window.天青_phone_line) window.天青_phone_line.draftTweet(post);
+          return;
+        }
         if (kind === 'like') bumpEngage(act, 'likes');
         else if (kind === 'repost') bumpEngage(act, 'reposts');
         else if (kind === 'reply' || kind === 'views') {
@@ -1183,6 +1238,7 @@
   }
 
   function resetToInitial() {
+    applyEpoch++;
     store = defaultStore();
     saveStore(store);
     activeTweetId = '';

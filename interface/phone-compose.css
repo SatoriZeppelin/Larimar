@@ -1,0 +1,35 @@
+.tw-publish-row { display:flex; align-items:center; justify-content:space-between; }
+#tw-publish, .tq-tw .tw-remove { border:none; border-radius:20px; font:600 13px system-ui; cursor:pointer; }
+#tw-publish { padding:7px 15px; background:var(--tw-accent); color:var(--tw-bg); }
+.tq-tw .tw-remove { color:#ea4161; background:transparent; padding:5px; white-space:nowrap; }
+.tq-tw .tw-remove:hover { background:#f9188012; }
+#tq-line-photo { cursor:pointer; }
+#tq-line-photo[hidden], #phone-compose [hidden] { display:none; }
+.tq-line .tq-line__bubble--photo { width:min(180px,46vw); padding:3px; }
+.tq-line .line-gen-photo-wrap { margin:0; }
+#phone-compose {
+  --accent:#137aba;
+  width:min(420px,94vw); max-height:88dvh; box-sizing:border-box; overflow:auto;
+  margin:auto; padding:18px; color:#18232d; background:white; border:0; border-radius:20px;
+  box-shadow:0 14px 58px #00173645; font:14px/1.5 system-ui,sans-serif;
+}
+#phone-compose.line { --accent:#008f49; }
+#phone-compose::backdrop { background:#0a172868; backdrop-filter:blur(4px); }
+#phone-compose header, #phone-compose nav { display:flex; align-items:center; gap:6px; }
+#phone-compose header { justify-content:space-between; margin-bottom:14px; }
+#phone-compose button, #phone-compose select { border:none; border-radius:18px; padding:8px 12px; color:var(--accent); background:#f0f5f8; cursor:pointer; font:600 13px system-ui; }
+#phone-compose button:hover { filter:brightness(.94); }
+#phone-compose [data-do=send], #phone-compose [data-do=generate] { color:white; background:var(--accent); }
+#phone-compose button:disabled, #phone-compose[aria-busy] button:not([data-do=cancel]) { opacity:.48; cursor:default; }
+#phone-compose small { color:#627282; font-weight:400; }
+#phone-compose nav { border-top:1px solid #e4ebef; padding-top:12px; flex-wrap:wrap; }
+#phone-compose nav small { margin-left:auto; }
+#phone-compose textarea { display:block; width:100%; box-sizing:border-box; resize:vertical; padding:9px 0; border:none; background:white; color:#18232d; font:16px/1.5 system-ui; user-select:text; }
+#phone-compose textarea:focus { outline:none; box-shadow:0 1px var(--accent); }
+#phone-compose .pc-preview { position:relative; margin-bottom:10px; }
+#phone-compose .pc-preview img { display:block; width:100%; max-height:28dvh; object-fit:contain; background:#f3f6f8; border-radius:12px; }
+#phone-compose [data-do=remove] { position:absolute; right:6px; top:6px; background:#101822bc; color:white; }
+#phone-compose .pc-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; max-height:30dvh; overflow:auto; margin-top:10px; }
+#phone-compose .pc-grid button { padding:0; overflow:hidden; aspect-ratio:1; border-radius:9px; }
+#phone-compose .pc-grid img { width:100%; height:100%; object-fit:cover; }
+#phone-compose footer:not(:empty) { margin-top:10px; color:#a74732; overflow-wrap:anywhere; }

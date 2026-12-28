@@ -45,6 +45,9 @@
     var enabledEl = $('cfg-t2i-enabled');
     var cgEl = $('cfg-t2i-cg-enabled');
     var phoneEl = $('cfg-t2i-phone-enabled');
+    var twitchEl = $('cfg-t2i-twitch-enabled');
+    var dynamicEl = $('cfg-t2i-twitch-dynamic');
+    var limitEl = $('cfg-t2i-twitch-limit');
     var autoSaveEl = $('cfg-t2i-auto-save');
     var bEnabled = $('cfg-t2i-banana-enabled');
     var bProto = $('cfg-t2i-banana-protocol');
@@ -77,6 +80,9 @@
       enabled: enabledEl ? enabledEl.checked : cur.enabled !== false,
       cgEnabled: cgEl ? cgEl.checked : cur.cgEnabled !== false,
       phoneEnabled: phoneEl ? phoneEl.checked : cur.phoneEnabled !== false,
+      twitchEnabled: twitchEl ? twitchEl.checked : !!cur.twitchEnabled,
+      twitchDynamic: dynamicEl ? dynamicEl.checked : !!cur.twitchDynamic,
+      twitchFrameLimit: limitEl ? limitEl.value : cur.twitchFrameLimit,
       autoSave: autoSaveEl ? autoSaveEl.checked : cur.autoSave !== false,
       banana: {
         enabled: bEnabled ? bEnabled.checked : true,
@@ -117,10 +123,14 @@
   }
 
   function syncBranchVisualState(cfg) {
-    ['cfg-t2i-auto-save', 'cfg-t2i-cg-enabled', 'cfg-t2i-phone-enabled'].forEach(function (id) {
+    ['cfg-t2i-auto-save', 'cfg-t2i-cg-enabled', 'cfg-t2i-phone-enabled', 'cfg-t2i-twitch-enabled'].forEach(function (id) {
       var input = $(id);
       if (input) input.disabled = !cfg.enabled;
     });
+    var dynamic = $('cfg-t2i-twitch-dynamic');
+    var limit = $('cfg-t2i-twitch-limit');
+    if (dynamic) dynamic.disabled = !cfg.enabled || !cfg.twitchEnabled;
+    if (limit) limit.disabled = !cfg.enabled || !cfg.twitchEnabled || !cfg.twitchDynamic;
     var bCard = $('t2i-branch-banana');
     var nCard = $('t2i-branch-novelai');
     var bBody = $('t2i-banana-body');
@@ -202,6 +212,9 @@
     setCheck('cfg-t2i-enabled', cfg.enabled);
     setCheck('cfg-t2i-cg-enabled', cfg.cgEnabled);
     setCheck('cfg-t2i-phone-enabled', cfg.phoneEnabled);
+    setCheck('cfg-t2i-twitch-enabled', cfg.twitchEnabled);
+    setCheck('cfg-t2i-twitch-dynamic', cfg.twitchDynamic);
+    setVal('cfg-t2i-twitch-limit', cfg.twitchFrameLimit);
     setCheck('cfg-t2i-auto-save', cfg.autoSave !== false);
 
     setCheck('cfg-t2i-banana-enabled', cfg.banana.enabled);
@@ -334,7 +347,22 @@
       '        <span class="tq-check-box" aria-hidden="true"></span>' +
       '        <span class="tq-check-label">手机APP</span>' +
       '      </label>' +
+      '      <label class="tq-check-row" for="cfg-t2i-twitch-enabled" title="每场新直播生成一张完整画面，同时用作封面">' +
+      '        <input type="checkbox" id="cfg-t2i-twitch-enabled" />' +
+      '        <span class="tq-check-box" aria-hidden="true"></span>' +
+      '        <span class="tq-check-label">直播</span>' +
+      '      </label>' +
       '      </div>' +
+      '    </div>' +
+      '    <div class="t2i-checks-channels">' +
+      '      <label class="tq-check-row" title="新直播按台词切换关键画面，回放只复用已有图片">' +
+      '        <input type="checkbox" id="cfg-t2i-twitch-dynamic" />' +
+      '        <span class="tq-check-box" aria-hidden="true"></span>' +
+      '        <span class="tq-check-label">直播动态画面</span>' +
+      '      </label>' +
+      '      <label>每场自动生成上限（含封面）<select id="cfg-t2i-twitch-limit">' +
+      [1, 2, 3, 4, 5, 6].map(function (n) { return '<option value="' + n + '">' + n + ' 张</option>'; }).join('') +
+      '      </select></label>' +
       '    </div>' +
       '  </div>' +
       '    <div class="t2i-branch-card" id="t2i-branch-banana">' +

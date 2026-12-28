@@ -239,7 +239,8 @@
   function saveLiveStore(store) {
     try {
       localStorage.setItem(LIVE_STORE, JSON.stringify(store || { v: LIVE_STORE_VER, entries: [] }));
-    } catch (e) {}
+      return true;
+    } catch (e) { return false; }
   }
 
   function pickActiveLiveSession(entries, maxIdx) {
@@ -263,7 +264,7 @@
       return entry.mainMsgIndex !== bindIndex;
     });
     store.entries.push({ mainMsgIndex: bindIndex, data: data });
-    saveLiveStore(store);
+    return saveLiveStore(store);
   }
 
   function persistSession(data) {
@@ -273,7 +274,7 @@
     }
     var bind = typeof data.mainMsgIndex === 'number' ? data.mainMsgIndex : getCurrentMainAsstIndex();
     data.mainMsgIndex = bind;
-    upsertLiveEntry(bind, data);
+    return upsertLiveEntry(bind, data);
   }
 
   function loadStoredSession() {
@@ -286,6 +287,9 @@
     var store = loadLiveStore();
     var before = (store.entries || []).length;
     store.entries = (store.entries || []).filter(function (entry) {
+      if (entry && entry.data && entry.data.viewerEvents) {
+        entry.data.viewerEvents = entry.data.viewerEvents.filter(function (p) { return p[0] <= maxIdx; });
+      }
       return liveEntryBelongs(entry, maxIdx);
     });
     saveLiveStore(store);
@@ -335,6 +339,7 @@
       '<div class="tq-twitch__watch" id="tq-twitch-watch">' +
       '<div class="tq-twitch__player" id="tq-twitch-stage">' +
       '<img class="tq-twitch__sprite" id="tq-twitch-sprite" alt="" draggable="false" />' +
+      '<button type="button" class="tq-twitch__picture" id="tq-twitch-picture" hidden></button>' +
       '<div class="tq-twitch__player-hud" aria-hidden="true">' +
       '<span class="tq-twitch__live" id="tq-twitch-live">LIVE</span>' +
       '<span class="tq-twitch__viewers" id="tq-twitch-viewers">' +
@@ -551,16 +556,22 @@
     }
     var mod = mods[li];
     nDone = li;
+    if (session.pictureId && !session.replayMode && li >= (session.played || 0)) {
+      session.played = li + 1;
+      persistSession(session);
+    }
     paintBar();
     if (mod.type === 'dm' || mod.type === 'sc') {
       pushDm(mod);
       li += 1;
       chaining = true;
-      setTimeout(step, mod.type === 'sc' ? 620 : 380);
+      var owner = session;
+      setTimeout(function () { if (session === owner) step(); }, mod.type === 'sc' ? 620 : 380);
       return;
     }
     if (mod.type === 'line') {
       chaining = false;
+      advancePicture(li);
       if (mod.who === '天青' && mod.expr && mod.expr !== '-') setSprite(mod.expr);
       paintSub(mod);
       if (mod.who === '天青' && mod.dialogue) {
@@ -626,6 +637,12 @@
     if (id === '更改用户名') id = '匿名的听众';
     pushDm(yen ? { type: 'sc', who: id, yen: yen, text: t, me: 1 } : { type: 'dm', who: id, text: t, me: 1 });
     var payload = yen ? '[SC|' + id + '|' + yen + '|' + t + ']' : '[弹幕|' + id + '|' + t + ']';
+    if (session.pictureId) {
+      var events = session.viewerEvents || [];
+      events.push([getCurrentMainAsstIndex(), yen ? 'Twitch SC ¥' + yen : 'Twitch 弹幕', id, t.slice(0, 280)]);
+      session.viewerEvents = events.slice(-6);
+      persistSession(session);
+    }
     toast(toTavern(payload));
     inp.value = '';
     if (sel) sel.value = '0';
@@ -693,6 +710,142 @@
       applyFsChrome();
     }
   }
+
+  // 新场次保存独立 ID；旧存档只按不随播放进度变化的字段定位。
+  function pictureId(d) {
+    if (d.pictureId) return d.pictureId;
+    var key = JSON.stringify([d.title, d.form, d.bg, d.band, d.modules]);
+    return 'gen:twitch:' + d.mainMsgIndex + ':' + hash(key, 2147483648);
+  }
+
+  // 开播时分段选点，跳过封面台词、弹幕和 SC。只保存模块位置和当时表情。
+  function planFrames(d, limit) {
+    var lines = [];
+    var expr = d.expr;
+    var seenHost = false;
+    (d.modules || []).forEach(function (m, at) {
+      if (m.type !== 'line' || !String(m.text || '').trim()) return;
+      var host = m.who === '天青';
+      var changed = host && m.expr && m.expr !== '-' && m.expr !== expr;
+      if (changed) expr = m.expr;
+      if (!seenHost) {
+        seenHost = host;
+        return;
+      }
+      lines.push({ at: at, expr: expr, score: (changed ? 3 : !m.dialogue ? 2 : 0) + Math.min(m.text.length, 80) / 100 });
+    });
+    var count = Math.min(limit - 1, Math.ceil(lines.length / 2));
+    var frames = [];
+    for (var i = 0; i < count; i++) {
+      var group = lines.slice(Math.floor(i * lines.length / count), Math.floor((i + 1) * lines.length / count));
+      var best = group.reduce(function (a, b) { return a.score > b.score ? a : b; });
+      frames.push({ at: best.at, expr: best.expr });
+    }
+    return frames;
+  }
+
+  function pictureJob(d, frame) {
+    var host = (d.modules || []).find(function (m) { return m.type === 'line' && m.who === '天青'; });
+    var line = frame ? d.modules[frame.at] : host;
+    return {
+      id: pictureId(d) + (frame ? ':frame:' + frame.at : ''), scene: 'twitch', ratio: '16:9', mainMsgIndex: d.mainMsgIndex,
+      title: streamTitle(d),
+      prompt: [d.title, d.form, d.bg, d.band, host && host.who, frame ? frame.expr : d.expr, line && line.text].filter(Boolean).join('，'),
+    };
+  }
+
+  function pictureEnabled() {
+    return window.天青_t2i && window.天青_t2i.isSceneEnabled('twitch');
+  }
+
+  function advancePicture(at) {
+    var frames = session.pictureFrames;
+    if (!Array.isArray(frames) || !frames.length) return;
+    var n = frames.findIndex(function (f) { return f.at === at; });
+    var st = stageEl();
+    if (n < 0 || !st || !st.twitchPlayback || !pictureEnabled()) return;
+    var job = pictureJob(session, frames[n]);
+    st.twitchPlayback.index = n + 1;
+    restorePicture(st, job.id);
+    var cfg = window.天青_t2i.loadConfig();
+    // 后台开播后首次打开也会重建播放器。按存档记账，失败或重开都不重复扣费。
+    if (session.status !== 'live' || session.replayMode || frames[n].attempted ||
+        !cfg.twitchDynamic || n + 1 >= cfg.twitchFrameLimit) return;
+    var entry = findLiveEntry(session.mainMsgIndex);
+    if (!entry || entry.data.pictureId !== session.pictureId || entry.data.status !== 'live') return;
+    var saved = entry.data.pictureFrames && entry.data.pictureFrames[n];
+    if (!saved || saved.at !== at || saved.attempted) return;
+    saved.attempted = frames[n].attempted = true;
+    if (!persistSession(entry.data)) return;
+    window.天青_t2i.enqueue(job);
+  }
+
+  // 缓存读取、重试和图片解码均可能乱序完成。每次绑定/更新都替换令牌。
+  function paintPicture(el, id, state, index) {
+    var playback = el.twitchPlayback;
+    var token = { id: id, index: index };
+    if (playback) playback.tokens[index] = token;
+    if (!playback || index === playback.index) el.twitchPicture = token;
+    function valid() {
+      return playback ? el.twitchPlayback === playback && playback.tokens[index] === token && index >= playback.shown
+                      : el.twitchPicture === token;
+    }
+    var btn = el.querySelector('.tq-twitch__picture');
+    function status(text, busy) {
+      if (!btn || el.twitchPicture !== token) return;
+      if (playback && playback.total > 1) btn.dataset.frame = (index + 1) + '/' + playback.total;
+      else delete btn.dataset.frame;
+      btn.hidden = !text;
+      btn.disabled = !!busy;
+      btn.textContent = text;
+    }
+    function show(url) {
+      if (!valid()) return;
+      if (!url) return status(pictureEnabled() ? '生成画面' : '');
+      var img = new Image();
+      img.onload = function () {
+        if (!valid()) return;
+        if (playback) playback.shown = index;
+        el.style.backgroundImage = 'url("' + url + '")';
+        el.classList.add('has-picture');
+        token.url = url;
+        status('查看画面');
+      };
+      img.onerror = function () {
+        if (el.twitchPicture === token) status('重试画面');
+      };
+      img.src = url;
+    }
+    status('读取画面…', true);
+    if (state && state.status === 'generating') return status('画面生成中…', true);
+    if (state && state.status === 'error') return status('重试画面');
+    if (state && state.url) return show(state.url);
+    var store = window.天青_image_store;
+    if (store) store.getImageUrl(id).then(show, function () { show(null); });
+    else show(null);
+  }
+
+  function restorePicture(el, id) {
+    var state = window.天青_t2i.getJobState(id);
+    // 已完成的任务 URL 可能因清理缓存失效，以图片库为准。
+    paintPicture(el, id, state && state.status !== 'done' ? state : null, el.twitchPlayback && el.twitchPlayback.index);
+  }
+
+  window.addEventListener('tianqing-t2i-status', function (e) {
+    var state = e.detail;
+    if (!state || state.scene !== 'twitch') return;
+    var root = rootEl();
+    if (!root) return;
+    root.querySelectorAll('.tq-twitch__thumb, .tq-twitch__player').forEach(function (el) {
+      var playback = el.twitchPlayback;
+      if (playback) {
+        // 较早的帧若迟到，仅可填补空缺，不能覆盖已显示的新帧或改变编辑目标。
+        playback.tokens.forEach(function (token, i) {
+          if (token.id === state.id && i >= playback.shown) paintPicture(el, state.id, state, i);
+        });
+      } else if (el.twitchPicture && el.twitchPicture.id === state.id) paintPicture(el, state.id, state);
+    });
+  });
 
   function renderHome() {
     var home = document.getElementById('tq-twitch-home');
@@ -775,10 +928,18 @@
         '</div>';
     }
     home.innerHTML = html;
+    if (pictureEnabled()) {
+      var cards = liveEntries.concat(vodEntries);
+      home.querySelectorAll('.tq-twitch__thumb').forEach(function (el, i) {
+        restorePicture(el, pictureId(cards[i].data));
+      });
+    }
   }
 
   function showIdleHome() {
     session = null;
+    var stage = stageEl();
+    if (stage) stage.twitchPlayback = stage.twitchPicture = null;
     fullscreen = false;
     hideSubAlert();
     var root = rootEl();
@@ -819,10 +980,8 @@
     }
     setRefreshBusy(true);
     try {
-      var result = await gen.generateManualRefresh();
-      if (result && result.session) {
-        startSession(result.session, { skipPersist: true });
-      }
+      // generateManualRefresh 已通过 setLiveSession 启动并保存了带场次 ID 的副本。
+      await gen.generateManualRefresh();
     } catch (err) {
       console.error('[Twitch] 手动刷新失败', err);
       toast('直播刷新失败');
@@ -872,6 +1031,15 @@
     var bg = resolveBgUrl(session.bg || '宿舍', session.band || '白日');
     if (st) {
       st.style.backgroundImage = bg ? 'url("' + bg + '")' : '';
+      st.twitchPicture = null;
+      st.twitchPlayback = null;
+      st.classList.remove('has-picture');
+      var pictureBtn = document.getElementById('tq-twitch-picture');
+      if (pictureBtn) pictureBtn.hidden = true;
+      if (!opts.ephemeral && pictureEnabled()) {
+        st.twitchPlayback = { index: 0, shown: -1, tokens: [], total: 1 + (session.pictureFrames || []).length };
+        restorePicture(st, pictureId(session));
+      }
     }
 
     var box = document.getElementById('tq-twitch-dm');
@@ -910,6 +1078,16 @@
     if (st) {
       st.addEventListener('click', function (e) {
         e.stopPropagation();
+        if (e.target.closest('#tq-twitch-picture')) {
+          if (!session || !st.twitchPicture || !window.天青_viewer) return;
+          var index = st.twitchPicture.index;
+          var job = pictureJob(session, index ? session.pictureFrames[index - 1] : null);
+          window.天青_viewer.rememberPhoto({
+            photoId: job.id, photoPrompt: job.prompt, photoRatio: job.ratio, mainMsgIndex: job.mainMsgIndex,
+          }, job.scene);
+          window.天青_viewer.open(job.id, st.twitchPicture.url || '', st.twitchPicture.url ? 'view' : 'edit');
+          return;
+        }
         advance();
       });
     }
@@ -1081,10 +1259,20 @@
     var bind = typeof opts.bindIndex === 'number' ? opts.bindIndex : getCurrentMainAsstIndex();
     var copy = JSON.parse(JSON.stringify(data));
     copy.mainMsgIndex = bind;
+    copy.pictureId = 'gen:twitch:' + bind + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2);
     copy.status = 'live';
+    copy.played = 0;
+    copy.viewerEvents = [];
     delete copy.replayMode;
+    delete copy.pictureFrames;
+    if (pictureEnabled()) {
+      var cfg = window.天青_t2i.loadConfig();
+      if (cfg.twitchDynamic) copy.pictureFrames = planFrames(copy, cfg.twitchFrameLimit);
+    }
     upsertLiveEntry(bind, copy);
     startSession(copy, { skipPersist: true });
+    // 封面只在新开播入队。
+    if (pictureEnabled()) window.天青_t2i.enqueue(pictureJob(copy));
   }
 
   function getLiveSession() {
@@ -1122,19 +1310,32 @@
     return String(mod.text || '').trim();
   }
 
-  /** 给 LINE / 钩子用：最近一次直播的全部文段 */
+  function airedModules(data) {
+    var mods = data.modules || [];
+    return data.status === 'ended' ? mods : mods.slice(0, data.played || 0);
+  }
+
+  function recentEvents() {
+    var data = loadStoredSession();
+    if (!data) return [];
+    var idx = data.mainMsgIndex;
+    var events = [[idx, 'Twitch', '天青', (data.status === 'ended' ? '已下播：' : '直播中：') + streamTitle(data)]];
+    airedModules(data).filter(function (m) { return m.type === 'line' && m.dialogue; }).slice(-2).forEach(function (m) {
+      events.push([idx, 'Twitch', m.who, m.text]);
+    });
+    return events.concat((data.viewerEvents || []).slice(-3));
+  }
+
+  // 私聊提及直播时也只提供已播内容。
   function formatLastLiveForPrompt() {
-    var store = loadLiveStore();
-    var entries = store.entries || [];
-    var data = entries.length ? entries[entries.length - 1].data : null;
-    if (!data && session) data = session;
+    var data = loadStoredSession();
     if (!data) return '';
     var lines = [];
     var title = streamTitle(data);
     var form = data.form || '';
     var bg = data.bg || '';
     lines.push('标题：' + title + (form ? ' · ' + form : '') + (bg ? ' · ' + bg : ''));
-    (data.modules || []).forEach(function (mod) {
+    airedModules(data).forEach(function (mod) {
       var line = formatModuleLine(mod);
       if (line) lines.push(line);
     });
@@ -1150,6 +1351,7 @@
     markUnread: markUnread,
     getUnreadCount: getUnreadCount,
     formatLastLiveForPrompt: formatLastLiveForPrompt,
+    recentEvents: recentEvents,
     trimToMainMsgIndex: trimToMainMsgIndex,
     resetToInitial: resetToInitial,
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,

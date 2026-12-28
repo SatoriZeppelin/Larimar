@@ -29,7 +29,7 @@
     if (secondary || !raw) return;
     if (!window.天青_hooks || typeof window.天青_hooks.dispatchSecondaryFromRaw !== 'function') return;
     try {
-      await window.天青_hooks.dispatchSecondaryFromRaw(raw);
+      await window.天青_hooks.dispatchSecondaryFromRaw(raw, 'line');
     } catch (e) {
       console.warn('[LINE] 二级钩子失败', e);
     }

@@ -16,12 +16,14 @@
     'gen-cg': { scene: 'cg', fit: 'cover', label: 'CG' },
     'gen-line': { scene: 'line', fit: 'cover', label: 'LINE' },
     'gen-twitter': { scene: 'twitter', fit: 'cover', label: 'Twitter' },
+    'gen-twitch': { scene: 'twitch', fit: 'cover', label: '直播' },
   };
 
   var SCENE_LABELS = {
     cg: 'CG',
     line: 'LINE',
     twitter: 'Twitter',
+    twitch: '直播',
   };
 
   var LONG_PRESS_MS = 420;
@@ -678,6 +680,14 @@
         setGroup(btn.getAttribute('data-img-group'));
       });
     });
+
+    var twitterTab = document.querySelector('[data-img-type="gen-twitter"]');
+    if (twitterTab && !document.querySelector('[data-img-type="gen-twitch"]')) {
+      var twitchTab = twitterTab.cloneNode(false);
+      twitchTab.dataset.imgType = 'gen-twitch';
+      twitchTab.textContent = GENERATED_META['gen-twitch'].label;
+      twitterTab.after(twitchTab);
+    }
 
     document.querySelectorAll('.img-type-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {

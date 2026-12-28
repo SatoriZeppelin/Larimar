@@ -350,6 +350,35 @@
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.4));
 }
 
+.tq-twitch__player.has-picture .tq-twitch__sprite,
+.tq-twitch.is-fs.is-ui-off .tq-twitch__picture {
+  display: none;
+}
+
+.tq-twitch__picture {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 62px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tq-twitch__picture:disabled {
+  cursor: wait;
+  color: #ddd;
+}
+
+.tq-twitch__picture[data-frame]::before {
+  content: attr(data-frame) ' · ';
+  font-variant-numeric: tabular-nums;
+}
+
 .tq-twitch__player-hud {
   position: absolute;
   inset: 0;

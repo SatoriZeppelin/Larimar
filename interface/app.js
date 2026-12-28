@@ -178,10 +178,11 @@
     return (window.天青_opening && String(window.天青_opening)) || '';
   }
 
-  function loadDemo(openingId) {
+  function loadDemo(openingId, opts) {
     var demo = openingRaw(openingId);
     if (!demo) {
       console.warn('[SummerNight Plus] 开局剧情未加载');
+      if (opts && typeof opts.onReady === 'function') opts.onReady();
       return;
     }
     var picked =
@@ -211,10 +212,12 @@
       onChoice: function (c) {
         runGenerate(c);
       },
+      instant: !!(opts && opts.instant),
+      onReady: opts && opts.onReady,
     });
   }
 
-  function resumeFromLastRaw() {
+  function resumeFromLastRaw(opts) {
     var d = window.天青_save.load();
     var raw = d && d.lastRaw ? String(d.lastRaw) : '';
     if (raw && window.天青_parse) {
@@ -234,6 +237,7 @@
             },
             startIndex: startIndex,
             instant: true,
+            onReady: opts && opts.onReady,
           });
           if (window.天青_phone && typeof window.天青_phone.syncPhoneToMainMsgIndex === 'function') {
             window.天青_phone.syncPhoneToMainMsgIndex();
@@ -245,11 +249,11 @@
         console.warn('[SummerNight Plus] 恢复剧情失败', e);
       }
     }
-    loadDemo();
+    loadDemo(undefined, { instant: true, onReady: opts && opts.onReady });
     return false;
   }
 
-  function startNewGame(openingId) {
+  function startNewGame(openingId, opts) {
     if (window.天青_save) window.天青_save.clear();
     if (window.天青_phone_line && window.天青_phone_line.resetToInitial) {
       window.天青_phone_line.resetToInitial();
@@ -260,14 +264,14 @@
     if (window.天青_phone_twitch && window.天青_phone_twitch.resetToInitial) {
       window.天青_phone_twitch.resetToInitial();
     }
-    loadDemo(openingId);
+    loadDemo(openingId, opts);
     if (window.天青_save && window.天青_save.autoSave) {
       window.天青_save.autoSave();
     }
   }
 
-  function enterFromSave() {
-    resumeFromLastRaw();
+  function enterFromSave(opts) {
+    resumeFromLastRaw(opts);
     toast('已继续游戏');
   }
 
@@ -337,6 +341,9 @@
         }
       }
       window.天青_phone.trimPhoneToMainMsgIndex(keepAsst);
+      if (window.天青_image_store && window.天青_image_store.trimAfterMainMsgIndex) {
+        window.天青_image_store.trimAfterMainMsgIndex(keepAsst);
+      }
     }
 
     window.天青_stage.loadGal(data, {
@@ -418,6 +425,9 @@
 
     if (window.天青_phone && typeof window.天青_phone.trimPhoneToMainMsgIndex === 'function') {
       window.天青_phone.trimPhoneToMainMsgIndex(prevAsst);
+      if (window.天青_image_store && window.天青_image_store.trimAfterMainMsgIndex) {
+        window.天青_image_store.trimAfterMainMsgIndex(prevAsst);
+      }
     }
 
     if (window.天青_title && window.天青_title.refreshSaves) {

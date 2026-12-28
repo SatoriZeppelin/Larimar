@@ -391,8 +391,17 @@
         .join('\n');
       return talk ? head + '\n' + talk : head;
     }
-    if (m.type === 'sticker') body = String(m.sticker || '').trim();
-    else body = String(m.text || '').replace(/\s+/g, ' ').trim();
+    if (m.type === 'sticker') {
+      body = String(m.sticker || '').trim();
+    } else if (m.type === 'photo') {
+      var pDesc = String(m.photoPrompt || m.text || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (pDesc.length > 80) pDesc = pDesc.slice(0, 80) + '…';
+      body = pDesc ? '[发送了一张照片：' + pDesc + ']' : '[发送了一张照片]';
+    } else {
+      body = String(m.text || '').replace(/\s+/g, ' ').trim();
+    }
     if (!body) body = '（空）';
     return '<' + who + '|' + body + '|' + time + '>';
   }
@@ -540,6 +549,7 @@
       return (m.kind || '视频通话').trim() || '视频通话';
     }
     if (m && m.type === 'sticker') return '[表情]';
+    if (m && m.type === 'photo') return '[图片]';
     return m && m.text ? m.text : '';
   }
 
@@ -601,6 +611,26 @@
         '" alt="' +
         esc(m.sticker || '') +
         '" /></div>'
+      );
+    }
+    if (m.type === 'photo') {
+      var pid = String(m.photoId || '');
+      var st = window.天青_t2i && window.天青_t2i.getJobState ? window.天青_t2i.getJobState(pid) : null;
+      if (st && st.status === 'done' && st.url) {
+        return (
+          '<div class="tq-line__bubble tq-line__bubble--photo">' +
+          '<div class="line-gen-photo-wrap" data-t2i-id="' + esc(pid) + '">' +
+          '<img src="' + esc(st.url) + '" alt="照片" data-t2i-preview="1" />' +
+          '</div></div>'
+        );
+      }
+      var isErr = st && st.status === 'error';
+      return (
+        '<div class="tq-line__bubble tq-line__bubble--photo">' +
+        '<div class="line-gen-photo-wrap" data-t2i-id="' + esc(pid) + '">' +
+        '<div class="t2i-photo-placeholder' + (isErr ? ' is-error' : '') + '">' +
+        (isErr ? '图片生成失败' : '正在加载图片…') +
+        '</div></div></div>'
       );
     }
     return '<div class="tq-line__bubble">' + esc(m.text) + '</div>';
@@ -941,7 +971,28 @@
         '</div></div>';
     });
     msgs.innerHTML = html;
+    hydrateLinePhotos(msgs);
     msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function applyLinePhotoUrl(wrap, url) {
+    if (!wrap || !url) return;
+    wrap.innerHTML = '<img src="' + esc(url) + '" alt="照片" data-t2i-preview="1" />';
+  }
+
+  function hydrateLinePhotos(container) {
+    if (!container || !window.天青_image_store || !window.天青_image_store.getImageUrl) return;
+    var wraps = container.querySelectorAll('.line-gen-photo-wrap[data-t2i-id]');
+    wraps.forEach(function (wrap) {
+      if (wrap.querySelector('img')) return;
+      var pid = wrap.getAttribute('data-t2i-id') || '';
+      if (!pid) return;
+      window.天青_image_store.getImageUrl(pid).then(function (url) {
+        if (url && wrap.isConnected) {
+          applyLinePhotoUrl(wrap, url);
+        }
+      });
+    });
   }
 
   function showView(name) {
@@ -1223,6 +1274,15 @@
         onBack();
         return;
       }
+      var previewImg = e.target.closest('img[data-t2i-preview]');
+      if (previewImg && previewImg.src) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.天青_settings_image && window.天青_settings_image.openPreview) {
+          window.天青_settings_image.openPreview('LINE 图片', previewImg.src, 'contain');
+        }
+        return;
+      }
       var stickerBtn = e.target.closest('[data-line-sticker]');
       if (stickerBtn) {
         e.preventDefault();
@@ -1253,6 +1313,23 @@
         setStickerPanelOpen(false);
       }
     });
+    if (!window.__tq_line_t2i_bound) {
+      window.__tq_line_t2i_bound = true;
+      window.addEventListener('tianqing-t2i-status', function (e) {
+        var d = e && e.detail;
+        if (!d || !d.id || d.scene !== 'line') return;
+        var msgsEl = document.getElementById('tq-line-messages');
+        if (!msgsEl) return;
+        var wrap = msgsEl.querySelector('.line-gen-photo-wrap[data-t2i-id="' + d.id + '"]');
+        if (!wrap) return;
+        if (d.status === 'done' && d.url) {
+          applyLinePhotoUrl(wrap, d.url);
+          msgsEl.scrollTop = msgsEl.scrollHeight;
+        } else if (d.status === 'error') {
+          wrap.innerHTML = '<div class="t2i-photo-placeholder is-error">图片生成失败</div>';
+        }
+      });
+    }
     var input = document.getElementById('tq-line-input');
     if (input && !input.dataset.bound) {
       input.dataset.bound = '1';

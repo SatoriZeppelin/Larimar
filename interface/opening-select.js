@@ -15,7 +15,10 @@
   var layoutRaf = 0;
   /** 拖拽松手后短暂忽略卡片 click，避免打断切换动画 */
   var suppressClickUntil = 0;
-
+  var launchExpandTimer = 0;
+  var fadeToStageTimer = 0;
+  var OPENING_EXPAND_MS = 440;
+  var STAGE_ENTER_MS = 680;
   function $(id) {
     return document.getElementById(id);
   }
@@ -335,12 +338,20 @@
     layoutRing(false);
   }
 
+  function clearLaunchTimers() {
+    clearTimeout(launchExpandTimer);
+    clearTimeout(fadeToStageTimer);
+    launchExpandTimer = 0;
+    fadeToStageTimer = 0;
+  }
+
   function open() {
     var panel = $('opening-panel');
     if (!panel) return;
+    clearLaunchTimers();
     selectedIndex = 0;
     dragOffset = 0;
-    panel.classList.remove('open', 'is-launching');
+    panel.classList.remove('open', 'is-launching', 'is-fading-to-stage');
     buildCards();
     panel.removeAttribute('inert');
     panel.setAttribute('aria-hidden', 'false');
@@ -353,24 +364,45 @@
   function close() {
     var panel = $('opening-panel');
     if (!panel) return;
+    clearLaunchTimers();
     var ae = document.activeElement;
     if (ae && panel.contains(ae) && typeof ae.blur === 'function') ae.blur();
     drag = null;
     dragOffset = 0;
-    panel.classList.remove('open', 'is-launching');
+    panel.classList.remove('open', 'is-launching', 'is-fading-to-stage');
     var oldClone = panel.querySelector('.opening-launch-card');
     if (oldClone && oldClone.parentNode) oldClone.parentNode.removeChild(oldClone);
     panel.setAttribute('aria-hidden', 'true');
     panel.setAttribute('inert', '');
   }
 
-  function launchExpand(onDone) {
+  function launchExpand(prepareStage) {
     var panel = $('opening-panel');
+    var startFade = function () {
+      if (!panel) return;
+      panel.classList.add('is-fading-to-stage');
+      panel.classList.remove('open');
+      panel.setAttribute('aria-hidden', 'true');
+      panel.setAttribute('inert', '');
+      fadeToStageTimer = setTimeout(function () {
+        fadeToStageTimer = 0;
+        close();
+      }, STAGE_ENTER_MS + 40);
+    };
+
     if (!panel || !panel.classList.contains('open')) {
-      if (typeof onDone === 'function') onDone();
+      if (typeof prepareStage === 'function') {
+        prepareStage(function () {
+          close();
+        });
+      }
       return;
     }
-    if (panel.classList.contains('is-launching')) return;
+    if (panel.classList.contains('is-launching') || panel.classList.contains('is-fading-to-stage')) {
+      return;
+    }
+
+    clearLaunchTimers();
 
     var items = list();
     var op = items[selectedIndex];
@@ -422,9 +454,14 @@
       clone.classList.add('is-expanded');
     });
 
-    setTimeout(function () {
-      if (typeof onDone === 'function') onDone();
-    }, 520);
+    launchExpandTimer = setTimeout(function () {
+      launchExpandTimer = 0;
+      if (typeof prepareStage === 'function') {
+        prepareStage(startFade);
+      } else {
+        startFade();
+      }
+    }, OPENING_EXPAND_MS);
   }
 
   function confirmSelected() {

@@ -10,7 +10,12 @@
   var FAME_STAGE_KEY = 'tq_plus_prompt_drop_fame_stage_v1';
   var GAL_FORMAT_UID = 'wb_mrrnw0mw_4kpq';
   var GAL_FORMAT_VER_KEY = 'tq_plus_prompt_gal_format_ver';
-  var GAL_FORMAT_VER = 2;
+  var GAL_FORMAT_SIG_KEY = 'tq_plus_prompt_gal_format_sig';
+  var GAL_FORMAT_VER = 4;
+  var T2I_SPEC_UID = 'wb_t2i_core_spec';
+  var T2I_SPEC_VER_KEY = 'tq_plus_prompt_t2i_spec_ver';
+  var T2I_SPEC_SIG_KEY = 'tq_plus_prompt_t2i_spec_sig';
+  var T2I_SPEC_VER = 1;
   var STAT_DATA_UID = 'tq_locked_stat_data';
   var BASE_BOOK_ID = 'book_base';
   var BASE_BOOK_NAME = '默认提示词';
@@ -367,36 +372,104 @@
     return changed;
   }
 
+  function hashText(str) {
+    var s = String(str || '');
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36) + '_' + s.length;
+  }
+
   function migrateGalFormat() {
-    try {
-      var ver = parseInt(localStorage.getItem(GAL_FORMAT_VER_KEY) || '0', 10);
-      if (ver >= GAL_FORMAT_VER) return false;
-    } catch (e) {}
     var next = '';
     loadDefaultPromptEntries().forEach(function (e) {
-      if (e && (e.uid === GAL_FORMAT_UID || e.comment === 'GAL格式')) next = e.content;
+      if (e && (e.uid === GAL_FORMAT_UID || String(e.comment || '').trim() === 'GAL格式')) {
+        next = e.content;
+      }
     });
     if (!next) return false;
+    var sig = GAL_FORMAT_VER + ':' + hashText(next);
+    try {
+      if (localStorage.getItem(GAL_FORMAT_SIG_KEY) === sig) return false;
+    } catch (e) {}
+    var matched = false;
     var changed = false;
     books().forEach(function (b) {
       (b.entries || []).forEach(function (e) {
         if (!e) return;
-        if (e.uid === GAL_FORMAT_UID || e.comment === 'GAL格式') {
-          e.content = next;
-          changed = true;
+        if (e.uid === GAL_FORMAT_UID || String(e.comment || '').trim() === 'GAL格式') {
+          matched = true;
+          if (e.content !== next) {
+            e.content = next;
+            changed = true;
+          }
         }
       });
     });
-    try {
-      localStorage.setItem(GAL_FORMAT_VER_KEY, String(GAL_FORMAT_VER));
-    } catch (e) {}
+    if (!matched) return false;
     if (changed) {
       saveStore();
       console.info('[天青 提示词] 已更新 GAL格式');
     }
+    try {
+      localStorage.setItem(GAL_FORMAT_VER_KEY, String(GAL_FORMAT_VER));
+      localStorage.setItem(GAL_FORMAT_SIG_KEY, sig);
+    } catch (e) {}
     return changed;
   }
 
+  function migrateT2iCoreSpec() {
+    var defEntry = null;
+    loadDefaultPromptEntries().forEach(function (e) {
+      if (e && (e.uid === T2I_SPEC_UID || String(e.comment || '').trim() === 'AI生图提示词规范')) {
+        defEntry = e;
+      }
+    });
+    if (!defEntry || !defEntry.content) return false;
+    var sig = T2I_SPEC_VER + ':' + hashText(defEntry.content);
+    try {
+      if (localStorage.getItem(T2I_SPEC_SIG_KEY) === sig) return false;
+    } catch (e) {}
+    var changed = false;
+    var found = false;
+    books().forEach(function (b) {
+      (b.entries || []).forEach(function (e) {
+        if (!e) return;
+        if (e.uid === T2I_SPEC_UID || String(e.comment || '').trim() === 'AI生图提示词规范') {
+          found = true;
+          if (e.content !== defEntry.content) {
+            e.content = defEntry.content;
+            changed = true;
+          }
+        }
+      });
+    });
+    if (!found) {
+      var baseBook =
+        books().find(function (b) {
+          return isBasePromptBook(b);
+        }) || books()[0];
+      if (!baseBook) {
+        baseBook = normalizeBook({ id: BASE_BOOK_ID, name: BASE_BOOK_NAME, enabled: true, entries: [] });
+        store.books = [baseBook];
+      }
+      if (!Array.isArray(baseBook.entries)) baseBook.entries = [];
+      var copy = Object.assign({}, defEntry);
+      baseBook.entries.push(ensureEntryShape(copy, baseBook.entries.length));
+      changed = true;
+    }
+    if (changed) {
+      saveStore();
+      console.info('[天青 提示词] 已同步 AI生图提示词规范');
+    }
+    try {
+      localStorage.setItem(T2I_SPEC_VER_KEY, String(T2I_SPEC_VER));
+      localStorage.setItem(T2I_SPEC_SIG_KEY, sig);
+    } catch (e) {}
+    return changed;
+  }
   function isStatDataEntry(entry) {
     return !!(entry && (entry.uid === STAT_DATA_UID || (entry.locked === true && entry.uid === STAT_DATA_UID)));
   }
@@ -1896,6 +1969,7 @@
     ensureDefaultPrompts();
     migrateDropFameStage();
     migrateGalFormat();
+    migrateT2iCoreSpec();
     var svg = window.天青_svg;
     if (svg && svg.importIcon) svg.mount($('btn-prompt-import-icon'), svg.importIcon);
     if (svg && svg.exportIcon) svg.mount($('btn-prompt-export-icon'), svg.exportIcon);

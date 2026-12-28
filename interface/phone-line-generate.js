@@ -140,6 +140,16 @@
    * 解析 <line_message> / <角色|内容|HH:MM>
    * @returns {Array<{name:string,text?:string,type?:string,sticker?:string,day:*,h:number,m:number,me:false}>}
    */
+  function hashLinePhoto(str) {
+    var h = 2166136261;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
   function parseLineMessage(raw, fallbackDay) {
     var text = String(raw == null ? '' : raw);
     var block = text.match(/<line_message\b[^>]*>([\s\S]*?)<\/line_message>/i);
@@ -147,16 +157,57 @@
     var day = fallbackDay != null ? fallbackDay : 1;
     var stickers = stickerNameSet();
     var items = [];
-    var re = /<\s*([^|>\n]+)\s*\|\s*([^|>\n]*?)\s*(?:\|\s*([^|>\n]*?))?\s*>/g;
+    var re = /<\s*([^|>\n]+)\s*\|\s*([^|>\n]*?)\s*(?:\|\s*([^|>\n]*?))?\s*(?:\|\s*([^|>\n]*?))?\s*(?:\|\s*([^|>\n]*?))?\s*>/g;
     var m;
     while ((m = re.exec(body))) {
-      var who = String(m[1] || '').trim();
-      var content = String(m[2] || '')
+      var f1 = String(m[1] || '').trim();
+      var f2 = String(m[2] || '').trim();
+      var f3 = String(m[3] || '').trim();
+      var f4 = String(m[4] || '').trim();
+      var f5 = String(m[5] || '').trim();
+      var f1Lower = f1.toLowerCase();
+      if (f1Lower === 'line_calling' || f1Lower === '/line_calling') continue;
+
+      if (f1Lower === 'line_photo' || f1Lower === 'photo') {
+        var pWho = f2 || '天青';
+        var pRatio = /^\d+\s*:\s*\d+$/.test(f3) ? f3.replace(/\s+/g, '') : '3:4';
+        var pPrompt = /^\d+\s*:\s*\d+$/.test(f3) ? f4 : f3;
+        var pTime = /^\d+\s*:\s*\d+$/.test(f3) ? f5 : f4;
+        if (!pPrompt) continue;
+        var ph = 0;
+        var pmin = 0;
+        var pDay = day;
+        var ptm = String(pTime || '').match(/(\d{1,2})\s*:\s*(\d{1,2})/);
+        if (ptm) {
+          ph = Math.max(0, Math.min(23, parseInt(ptm[1], 10) || 0));
+          pmin = Math.max(0, Math.min(59, parseInt(ptm[2], 10) || 0));
+        } else {
+          var pg = lineApiReadGame();
+          ph = pg.h;
+          pmin = pg.m;
+          pDay = pg.day;
+        }
+        var photoId = 'line:' + hashLinePhoto(pWho + '|' + pRatio + '|' + pPrompt);
+        items.push({
+          me: false,
+          name: pWho,
+          type: 'photo',
+          photoId: photoId,
+          photoRatio: pRatio,
+          photoPrompt: pPrompt,
+          day: pDay,
+          h: ph,
+          m: pmin,
+          sendStatus: 'sent',
+        });
+        continue;
+      }
+
+      var who = f1;
+      var content = String(f2 || '')
         .replace(/#.*$/, '')
         .trim();
-      var timeStr = String(m[3] || '').trim();
-      var whoLower = who.toLowerCase();
-      if (whoLower === 'line_calling' || whoLower === '/line_calling') continue;
+      var timeStr = f3;
       if (!who || !content) continue;
       var h = 0;
       var min = 0;
@@ -325,6 +376,19 @@
     var lineApi = getLineApi();
     if (!lineApi || !lineApi.appendInboundMessages) return;
     lineApi.appendInboundMessages(chatId, items, bindIndex);
+    if (window.天青_t2i && window.天青_t2i.enqueue && Array.isArray(items)) {
+      items.forEach(function (it) {
+        if (it && it.type === 'photo' && it.photoId && it.photoPrompt) {
+          window.天青_t2i.enqueue({
+            id: it.photoId,
+            scene: 'line',
+            ratio: it.photoRatio || '3:4',
+            prompt: it.photoPrompt,
+            mainMsgIndex: typeof bindIndex === 'number' ? bindIndex : -1,
+          });
+        }
+      });
+    }
   }
 
   function getBindIndex() {

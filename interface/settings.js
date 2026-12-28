@@ -657,6 +657,11 @@
       keys.forEach(function (k) {
         localStorage.removeItem(k);
       });
+      if (window.天青_image_store && window.天青_image_store.clearAll) {
+        try {
+          window.天青_image_store.clearAll();
+        } catch (e2) {}
+      }
     } catch (e) {
       console.warn('[天青] 全量重置失败', e);
       toast('重置失败：无法清除本地数据');
@@ -1054,6 +1059,7 @@
     if (window.天青_settings_prompt) window.天青_settings_prompt.bind();
     if (window.天青_settings_image) window.天青_settings_image.bind();
     if (window.天青_settings_phone_sys) window.天青_settings_phone_sys.bind();
+    if (window.天青_settings_t2i) window.天青_settings_t2i.bind();
     if (window.天青_settings_user) window.天青_settings_user.bind();
     if (window.天青_settings_opening) window.天青_settings_opening.bind();
     if (window.天青_settings_character) window.天青_settings_character.bind();

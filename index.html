@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=ZCOOL+QingKe+HuangYou&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="interface/stage.css?v=20260909a" />
+    <link rel="stylesheet" href="interface/stage.css?v=20260910n" />
     <link rel="stylesheet" href="interface/phone.css?v=20260720j" />
     <link rel="stylesheet" href="interface/phone-line.css?v=20260909a" />
     <link rel="stylesheet" href="interface/phone-twitter.css?v=20260903d" />
@@ -1392,7 +1392,27 @@
               <div class="settings-subpane" data-subpane="image">
                 <section class="settings-l3 settings-image">
                   <div class="img-pane-head">
-                    <div class="img-type-toggle" role="tablist" aria-label="图片类型">
+                    <div class="img-group-toggle" role="tablist" aria-label="图片来源">
+                      <button
+                        type="button"
+                        class="img-group-btn active"
+                        role="tab"
+                        data-img-group="default"
+                        aria-selected="true"
+                      >
+                        默认
+                      </button>
+                      <button
+                        type="button"
+                        class="img-group-btn"
+                        role="tab"
+                        data-img-group="generated"
+                        aria-selected="false"
+                      >
+                        生成
+                      </button>
+                    </div>
+                    <div class="img-type-toggle" id="img-subtabs-default" role="tablist" aria-label="默认图片类型">
                       <button
                         type="button"
                         class="img-type-btn active"
@@ -1424,9 +1444,64 @@
                         表情包
                       </button>
                     </div>
+                    <div
+                      class="img-type-toggle"
+                      id="img-subtabs-generated"
+                      role="tablist"
+                      aria-label="生成图片类型"
+                      hidden
+                    >
+                      <button
+                        type="button"
+                        class="img-type-btn active"
+                        role="tab"
+                        data-img-type="gen-all"
+                        aria-selected="true"
+                      >
+                        全部
+                      </button>
+                      <button
+                        type="button"
+                        class="img-type-btn"
+                        role="tab"
+                        data-img-type="gen-cg"
+                        aria-selected="false"
+                      >
+                        CG
+                      </button>
+                      <button
+                        type="button"
+                        class="img-type-btn"
+                        role="tab"
+                        data-img-type="gen-line"
+                        aria-selected="false"
+                      >
+                        LINE
+                      </button>
+                      <button
+                        type="button"
+                        class="img-type-btn"
+                        role="tab"
+                        data-img-type="gen-twitter"
+                        aria-selected="false"
+                      >
+                        Twitter
+                      </button>
+                    </div>
+                    <div class="img-select-bar" id="img-select-bar" hidden>
+                      <span class="img-select-count" id="img-select-count">已选 0 项</span>
+                      <div class="img-select-actions">
+                        <button type="button" class="img-select-btn" id="btn-img-select-all">全选</button>
+                        <button type="button" class="img-select-btn is-danger" id="btn-img-delete-selected" disabled>
+                          删除
+                        </button>
+                        <button type="button" class="img-select-btn" id="btn-img-select-cancel">完成</button>
+                      </div>
+                    </div>
                   </div>
-                  <div class="img-pane-body">
+                  <div class="img-pane-body" id="img-pane-body">
                     <div id="img-gallery" class="img-gallery" data-fit="cover" role="list"></div>
+                    <div id="img-marquee-box" class="img-marquee-box" hidden aria-hidden="true"></div>
                     <p class="tq-hint img-gallery-empty" id="img-gallery-empty" hidden>暂无图片</p>
                   </div>
                 </section>
@@ -1444,9 +1519,7 @@
                 </section>
               </div>
               <div class="settings-subpane" data-subpane="t2i">
-                <section class="settings-l3">
-                  <p class="tq-hint">文生图相关设置将在这里配置</p>
-                </section>
+                <section class="settings-l3 settings-t2i" id="settings-t2i-root"></section>
               </div>
               <div class="settings-subpane" data-subpane="misc">
                 <section class="settings-l3 settings-misc">
@@ -1671,28 +1744,30 @@
     <script src="resource/system.js"></script>
     <script src="resource/opening.js?v=20260903a"></script>
     <script src="resource/default-worldbook-tianqing.js?v=20260904a"></script>
-    <script src="resource/default-prompt-worldbook.js?v=20260909a"></script>
+    <script src="resource/default-prompt-worldbook.js?v=20260910f"></script>
     <script src="resource/default-variables.js?v=20260903f"></script>
 
-    <script src="backend/parse.js"></script>
+    <script src="backend/parse.js?v=20260910a"></script>
     <script src="backend/state.js"></script>
     <script src="backend/persona.js"></script>
     <script src="backend/api.js?v=20260907d"></script>
+    <script src="backend/image-store.js?v=20260910m"></script>
+    <script src="backend/t2i.js?v=20260910n"></script>
     <script src="backend/preset.js"></script>
     <script src="backend/stat-data.js"></script>
-    <script src="backend/prompt-builder.js?v=20260905f"></script>
+    <script src="backend/prompt-builder.js?v=20260910d"></script>
     <script src="backend/regex.js"></script>
     <script src="backend/save.js?v=20260809a"></script>
     <script src="backend/chat.js?v=20260905a"></script>
     <script src="backend/hooks.js?v=20260908a"></script>
 
-    <script src="interface/stage.js?v=20260907a"></script>
+    <script src="interface/stage.js?v=20260910d"></script>
     <script src="interface/phone-apps.js?v=20260904b"></script>
     <script src="interface/phone-line-room-tools.js?v=20260909b"></script>
-    <script src="interface/phone-line.js?v=20260908a"></script>
-    <script src="interface/phone-line-generate.js?v=20260908a"></script>
-    <script src="interface/phone-twitter.js?v=20260903i"></script>
-    <script src="interface/phone-twitter-generate.js?v=20260905a"></script>
+    <script src="interface/phone-line.js?v=20260910d"></script>
+    <script src="interface/phone-line-generate.js?v=20260910a"></script>
+    <script src="interface/phone-twitter.js?v=20260910a"></script>
+    <script src="interface/phone-twitter-generate.js?v=20260910a"></script>
     <script src="interface/phone-twitch.js?v=20260903i"></script>
     <script src="interface/phone-twitch-generate.js?v=20260905a"></script>
     <script src="interface/phone-agency.js?v=20260904b"></script>
@@ -1700,21 +1775,22 @@
     <script src="interface/phone.js?v=20260902a"></script>
     <script src="interface/phone-fab.js?v=20260724h"></script>
     <script src="interface/toolbar.js"></script>
-    <script src="interface/opening-select.js?v=20260826i"></script>
-    <script src="interface/title.js?v=20260809d"></script>
+    <script src="interface/opening-select.js?v=20260910c"></script>
+    <script src="interface/title.js?v=20260910a"></script>
     <script src="interface/asset-preload.js?v=20260809g"></script>
     <script src="interface/settings-api.js?v=20260907a"></script>
     <script src="interface/settings-preset.js"></script>
     <script src="interface/settings-regex.js"></script>
-    <script src="interface/settings-prompt.js?v=20260909c"></script>
+    <script src="interface/settings-prompt.js?v=20260910g"></script>
     <script src="interface/settings-variable.js?v=20260903a"></script>
     <script src="backend/variable-commands.js?v=20260902g"></script>
-    <script src="interface/settings-image.js"></script>
-    <script src="interface/settings-phone-sys.js?v=20260908a"></script>
+    <script src="interface/settings-image.js?v=20260910n"></script>
+    <script src="interface/settings-phone-sys.js?v=20260910e"></script>
+    <script src="interface/settings-t2i.js?v=20260910o"></script>
     <script src="interface/settings-user.js"></script>
     <script src="interface/settings-opening.js?v=20260826f"></script>
     <script src="interface/settings-character.js"></script>
-    <script src="interface/settings.js?v=20260907a"></script>
-    <script src="interface/app.js?v=20260907a"></script>
+    <script src="interface/settings.js?v=20260910a"></script>
+    <script src="interface/app.js?v=20260910a"></script>
   </body>
 </html>

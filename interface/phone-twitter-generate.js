@@ -271,11 +271,15 @@
     var am;
     while ((am = reAcc.exec(bodyForAccounts))) {
       var inner = am[1];
-      var ctxM = inner.match(/<twitter_context\b[^>]*>([\s\S]*?)<\/twitter_context>/i);
-      var tagM = inner.match(/<twitter_tag\b[^>]*>([\s\S]*?)<\/twitter_tag>/i);
+      var photoM = inner.match(/<twitter_photo\s*\|\s*([^|>\n]+)\s*\|\s*([^>\n]+?)\s*>/i);
+      var photoRatio = photoM ? String(photoM[1] || '4:3').trim() : '';
+      var photoPrompt = photoM ? String(photoM[2] || '').trim() : '';
+      var innerClean = photoM ? inner.replace(photoM[0], '') : inner;
+      var ctxM = innerClean.match(/<twitter_context\b[^>]*>([\s\S]*?)<\/twitter_context>/i);
+      var tagM = innerClean.match(/<twitter_tag\b[^>]*>([\s\S]*?)<\/twitter_tag>/i);
       var ctx = ctxM ? String(ctxM[1] || '').trim() : '';
       var tagInfo = parseTagLine(tagM ? tagM[1] : '');
-      var withoutTags = inner
+      var withoutTags = innerClean
         .replace(/<twitter_context\b[^>]*>[\s\S]*?<\/twitter_context>/gi, '\n')
         .replace(/<twitter_tag\b[^>]*>[\s\S]*?<\/twitter_tag>/gi, '\n');
       var lines = withoutTags
@@ -325,8 +329,9 @@
         };
       });
 
-      accounts.push({
-        id: 'tw_gen_' + stamp + '_' + accounts.length,
+      var twId = 'tw_gen_' + stamp + '_' + accounts.length;
+      var twObj = {
+        id: twId,
         name: meta.name,
         handle: meta.handle,
         avatar: official ? tqAvatar() : avatarSvg(meta.name, colorFor(meta.handle)),
@@ -339,7 +344,13 @@
         likes: tagInfo.likes,
         views: meta.views || '0',
         comments: commentsOut,
-      });
+      };
+      if (photoPrompt) {
+        twObj.photoId = 'tw:' + twId;
+        twObj.photoRatio = photoRatio || '4:3';
+        twObj.photoPrompt = photoPrompt;
+      }
+      accounts.push(twObj);
     }
     return { tweets: accounts, trends: trends };
   }
@@ -385,9 +396,24 @@
       console.warn('[Twitter] 前端模块未就绪');
       return;
     }
-    api.prependTweets(tweets, bindIndex);
+    var list = Array.isArray(tweets) ? tweets : [];
+    if (!list.length) return;
+    if (typeof bindIndex === 'number' && !bindIndexStillValid(bindIndex)) return;
+    api.prependTweets(list, bindIndex);
+    if (window.天青_t2i && window.天青_t2i.enqueue) {
+      list.forEach(function (tw) {
+        if (tw && tw.photoId && tw.photoPrompt) {
+          window.天青_t2i.enqueue({
+            id: tw.photoId,
+            scene: 'twitter',
+            ratio: tw.photoRatio || '4:3',
+            prompt: tw.photoPrompt,
+            mainMsgIndex: typeof bindIndex === 'number' ? bindIndex : -1,
+          });
+        }
+      });
+    }
   }
-
   function applyTrends(trends, bindIndex) {
     var api = window.天青_phone_twitter;
     if (!api || typeof api.mergeTrends !== 'function') {

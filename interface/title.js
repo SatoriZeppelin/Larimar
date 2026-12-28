@@ -40,21 +40,31 @@
   }
 
   var TITLE_HIDE_MS = 320;
+  var STAGE_ENTER_MS = 680;
+  var enterTitleTimer = 0;
+  var enterSavesTimer = 0;
 
-  function pulseStageEnter() {
-    var stage = $('stage');
-    if (!stage) return;
-    stage.classList.add('is-enter-fade');
-    requestAnimationFrame(function () {
+  function whenStageReady(runLoad, onReady) {
+    var done = false;
+    var fallback = 0;
+    function fire() {
+      if (done) return;
+      done = true;
+      clearTimeout(fallback);
       requestAnimationFrame(function () {
-        stage.classList.remove('is-enter-fade');
+        onReady();
       });
-    });
+    }
+    fallback = setTimeout(fire, 140);
+    runLoad(fire);
   }
 
   function show() {
     var el = $('title-screen');
     if (!el) return;
+    clearTimeout(enterTitleTimer);
+    enterTitleTimer = 0;
+    el.classList.remove('is-entering-stage', 'is-instant-hide');
     el.classList.add('open');
     el.removeAttribute('inert');
     el.setAttribute('aria-hidden', 'false');
@@ -67,16 +77,56 @@
   function hide(done) {
     var el = $('title-screen');
     if (!el) return;
+    clearTimeout(enterTitleTimer);
+    enterTitleTimer = 0;
     var ae = document.activeElement;
     if (ae && el.contains(ae) && typeof ae.blur === 'function') {
       ae.blur();
     }
-    el.classList.remove('open');
+    el.classList.remove('open', 'is-entering-stage', 'is-instant-hide');
     el.setAttribute('aria-hidden', 'true');
     el.setAttribute('inert', '');
     if (typeof done === 'function') {
       setTimeout(done, TITLE_HIDE_MS);
     }
+  }
+
+  function instantHide() {
+    var el = $('title-screen');
+    if (!el) return;
+    clearTimeout(enterTitleTimer);
+    enterTitleTimer = 0;
+    var ae = document.activeElement;
+    if (ae && el.contains(ae) && typeof ae.blur === 'function') {
+      ae.blur();
+    }
+    el.classList.add('is-instant-hide');
+    el.classList.remove('open', 'is-entering-stage');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('inert', '');
+  }
+
+  function fadeOutToStage(done) {
+    var el = $('title-screen');
+    if (!el || !el.classList.contains('open')) {
+      if (typeof done === 'function') done();
+      return;
+    }
+    clearTimeout(enterTitleTimer);
+    var ae = document.activeElement;
+    if (ae && el.contains(ae) && typeof ae.blur === 'function') {
+      ae.blur();
+    }
+    el.classList.remove('is-instant-hide');
+    el.classList.add('is-entering-stage');
+    el.classList.remove('open');
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('inert', '');
+    enterTitleTimer = setTimeout(function () {
+      enterTitleTimer = 0;
+      el.classList.remove('is-entering-stage');
+      if (typeof done === 'function') done();
+    }, STAGE_ENTER_MS + 40);
   }
 
   function formatTime(ts) {
@@ -424,6 +474,9 @@
   function openSaves() {
     var panel = $('saves-panel');
     if (!panel) return;
+    clearTimeout(enterSavesTimer);
+    enterSavesTimer = 0;
+    panel.classList.remove('is-entering-stage');
     flushLiveProgress();
     selectedKind = 'auto';
     selectedManualIndex = -1;
@@ -436,26 +489,73 @@
   function closeSaves() {
     var panel = $('saves-panel');
     if (!panel) return;
+    clearTimeout(enterSavesTimer);
+    enterSavesTimer = 0;
     var ae = document.activeElement;
     if (ae && panel.contains(ae) && typeof ae.blur === 'function') {
       ae.blur();
     }
-    panel.classList.remove('open');
+    panel.classList.remove('open', 'is-entering-stage');
     panel.setAttribute('aria-hidden', 'true');
     panel.setAttribute('inert', '');
   }
 
+  function fadeOutSavesToStage(done) {
+    var panel = $('saves-panel');
+    if (!panel || !panel.classList.contains('open')) {
+      if (typeof done === 'function') done();
+      return;
+    }
+    clearTimeout(enterSavesTimer);
+    var ae = document.activeElement;
+    if (ae && panel.contains(ae) && typeof ae.blur === 'function') {
+      ae.blur();
+    }
+    panel.classList.add('is-entering-stage');
+    panel.classList.remove('open');
+    panel.setAttribute('aria-hidden', 'true');
+    panel.setAttribute('inert', '');
+    enterSavesTimer = setTimeout(function () {
+      enterSavesTimer = 0;
+      panel.classList.remove('is-entering-stage');
+      if (typeof done === 'function') done();
+    }, STAGE_ENTER_MS + 40);
+  }
+
   function enterGameFromCurrent() {
-    closeSaves();
+    var savesPanel = $('saves-panel');
+    var savesOpen = !!(savesPanel && savesPanel.classList.contains('open'));
     if (window.天青_settings && window.天青_settings.close) {
       window.天青_settings.close();
     }
-    hide(function () {
-      pulseStageEnter();
-      if (window.天青_app && window.天青_app.enterFromSave) {
-        window.天青_app.enterFromSave();
-      }
-    });
+    if (savesOpen) {
+      instantHide();
+      whenStageReady(
+        function (onReady) {
+          if (window.天青_app && window.天青_app.enterFromSave) {
+            window.天青_app.enterFromSave({ onReady: onReady });
+          } else {
+            onReady();
+          }
+        },
+        function () {
+          fadeOutSavesToStage();
+        },
+      );
+      return;
+    }
+    whenStageReady(
+      function (onReady) {
+        if (window.天青_app && window.天青_app.enterFromSave) {
+          window.天青_app.enterFromSave({ onReady: onReady });
+        } else {
+          onReady();
+        }
+      },
+      function () {
+        fadeOutToStage();
+      },
+    );
   }
 
   function startNewGame() {
@@ -475,20 +575,22 @@
 
   function beginNewGameWithOpening(openingId) {
     var run = function () {
-      var startAfterHide = function () {
-        if (window.天青_opening_select && window.天青_opening_select.close) {
-          window.天青_opening_select.close();
-        }
+      var prepareStage = function (startFade) {
+        instantHide();
         closeSaves();
         if (window.天青_settings && window.天青_settings.close) {
           window.天青_settings.close();
         }
-        hide(function () {
-          pulseStageEnter();
-          if (window.天青_app && window.天青_app.startNewGame) {
-            window.天青_app.startNewGame(openingId);
-          }
-        });
+        whenStageReady(
+          function (onReady) {
+            if (window.天青_app && window.天青_app.startNewGame) {
+              window.天青_app.startNewGame(openingId, { instant: true, onReady: onReady });
+            } else {
+              onReady();
+            }
+          },
+          startFade,
+        );
       };
       if (
         window.天青_opening_select &&
@@ -496,10 +598,25 @@
         window.天青_opening_select.isOpen() &&
         window.天青_opening_select.launchExpand
       ) {
-        window.天青_opening_select.launchExpand(startAfterHide);
+        window.天青_opening_select.launchExpand(prepareStage);
         return;
       }
-      startAfterHide();
+      closeSaves();
+      if (window.天青_settings && window.天青_settings.close) {
+        window.天青_settings.close();
+      }
+      whenStageReady(
+        function (onReady) {
+          if (window.天青_app && window.天青_app.startNewGame) {
+            window.天青_app.startNewGame(openingId, { instant: true, onReady: onReady });
+          } else {
+            onReady();
+          }
+        },
+        function () {
+          fadeOutToStage();
+        },
+      );
     };
     if (window.天青_save && window.天青_save.hasProgress && window.天青_save.hasProgress()) {
       confirmAsk('开始新游戏将清空当前进度，是否继续？', run);

@@ -452,6 +452,54 @@
     );
   }
 
+  function tweetPhotoHtml(t) {
+    if (!t || !t.photoId) return '';
+    var pid = String(t.photoId);
+    var st = window.天青_t2i && window.天青_t2i.getJobState ? window.天青_t2i.getJobState(pid) : null;
+    if (st && st.status === 'done' && st.url) {
+      return (
+        '<div class="tw-gen-photo-wrap" data-t2i-id="' +
+        esc(pid) +
+        '">' +
+        '<img src="' +
+        esc(st.url) +
+        '" alt="推文配图" data-t2i-preview="1" />' +
+        '</div>'
+      );
+    }
+    var isErr = st && st.status === 'error';
+    return (
+      '<div class="tw-gen-photo-wrap" data-t2i-id="' +
+      esc(pid) +
+      '">' +
+      '<div class="t2i-photo-placeholder' +
+      (isErr ? ' is-error' : '') +
+      '">' +
+      (isErr ? '图片生成失败' : '正在加载图片…') +
+      '</div></div>'
+    );
+  }
+
+  function applyTwPhotoUrl(wrap, url) {
+    if (!wrap || !url) return;
+    wrap.innerHTML = '<img src="' + esc(url) + '" alt="推文配图" data-t2i-preview="1" />';
+  }
+
+  function hydrateTwitterPhotos(container) {
+    if (!container || !window.天青_image_store || !window.天青_image_store.getImageUrl) return;
+    var wraps = container.querySelectorAll('.tw-gen-photo-wrap[data-t2i-id]');
+    wraps.forEach(function (wrap) {
+      if (wrap.querySelector('img')) return;
+      var pid = wrap.getAttribute('data-t2i-id') || '';
+      if (!pid) return;
+      window.天青_image_store.getImageUrl(pid).then(function (url) {
+        if (url && wrap.isConnected) {
+          applyTwPhotoUrl(wrap, url);
+        }
+      });
+    });
+  }
+
   function tweetHtml(t) {
     return (
       '<article class="tq-tw__tweet" data-tweet-id="' +
@@ -476,6 +524,7 @@
       '<p class="tq-tw__text">' +
       esc(t.text) +
       '</p>' +
+      tweetPhotoHtml(t) +
       '<div class="tq-tw__actions" aria-label="互动">' +
       '<button type="button" class="tq-tw__act" data-act="reply" title="回复">' +
       iconReply() +
@@ -540,6 +589,7 @@
       return;
     }
     list.innerHTML = loading + tweets.map(tweetHtml).join('');
+    hydrateTwitterPhotos(list);
   }
 
   function renderTrends() {
@@ -730,6 +780,8 @@
     activeTweetId = id;
     setDetailOpen(true);
     renderDetail();
+    var detailScroll = document.getElementById('tq-tw-detail-scroll');
+    if (detailScroll) hydrateTwitterPhotos(detailScroll);
     var input = document.getElementById('tq-tw-composer-input');
     var av = document.getElementById('tq-tw-composer-av');
     if (av) av.src = avatarSvg(producerName().charAt(0) || '制', '#1d9bf0');
@@ -1068,6 +1120,15 @@
         sendComment();
         return;
       }
+      var previewImg = e.target.closest('.tw-gen-photo-wrap img[data-t2i-preview]');
+      if (previewImg && previewImg.src) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (window.天青_settings_image && window.天青_settings_image.openPreview) {
+          window.天青_settings_image.openPreview('Twitter 配图', previewImg.src, 'contain');
+        }
+        return;
+      }
       var act = e.target.closest('.tq-tw__act[data-act]');
       if (act && root.contains(act)) {
         e.preventDefault();
@@ -1107,6 +1168,21 @@
         openTweet(tweet.getAttribute('data-tweet-id') || '', false);
       }
     });
+    if (!window.__tq_tw_t2i_bound) {
+      window.__tq_tw_t2i_bound = true;
+      window.addEventListener('tianqing-t2i-status', function (e) {
+        var d = e && e.detail;
+        if (!d || !d.id || d.scene !== 'twitter') return;
+        var wraps = document.querySelectorAll('.tw-gen-photo-wrap[data-t2i-id="' + d.id + '"]');
+        wraps.forEach(function (wrap) {
+          if (d.status === 'done' && d.url) {
+            applyTwPhotoUrl(wrap, d.url);
+          } else if (d.status === 'error') {
+            wrap.innerHTML = '<div class="t2i-photo-placeholder is-error">图片生成失败</div>';
+          }
+        });
+      });
+    }
   }
 
   function resetToInitial() {

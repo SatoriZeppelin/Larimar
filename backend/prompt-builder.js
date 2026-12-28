@@ -294,12 +294,19 @@
     return String(userText || '').trim() || '（请根据当前状态继续演出下一轮）';
   }
 
+  function stripHiddenCgThink(text) {
+    return String(text || '')
+      .replace(/<CG_THINK\b[^>]*>[\s\S]*?<\/CG_THINK>/gi, '')
+      .replace(/<CG_THINK\b[^>]*>[\s\S]*$/gi, '');
+  }
+
   function cleanChatTurns(messages) {
     var out = [];
     (messages || []).forEach(function (m) {
       if (!m) return;
       if (m.role !== 'user' && m.role !== 'assistant') return;
-      var c = String(m.content || '').trim();
+      var raw = m.role === 'assistant' ? stripHiddenCgThink(m.content) : String(m.content || '');
+      var c = raw.trim();
       if (!c) return;
       out.push({ role: m.role, content: c });
     });
@@ -846,8 +853,8 @@
     (history || []).forEach(function (m) {
       if (!m) return;
       if (m.role !== 'user' && m.role !== 'assistant' && m.role !== 'system') return;
-      var c = String(m.content || '');
-      if (!c) return;
+      var c = m.role === 'assistant' ? stripHiddenCgThink(m.content) : String(m.content || '');
+      if (!c.trim()) return;
       chatMsgs.push({ role: m.role, content: c });
     });
 
@@ -1032,13 +1039,20 @@
   function extractMainTurnFull(content) {
     var text = String(content || '');
     if (!text.trim()) return '';
+    var clean = function (s) {
+      return String(s || '')
+        .replace(/<CG_THINK\b[^>]*>[\s\S]*?<\/CG_THINK>/gi, '')
+        .replace(/<CG_GEN\b[^>]*>/gi, '')
+        .trim();
+    };
     var main = text.match(/<summernight_maintext\b[^>]*>([\s\S]*?)<\/summernight_maintext>/i);
-    if (main && String(main[1] || '').trim()) return String(main[1]).trim();
-    return text
-      .replace(/<UpdateVariable\b[\s\S]*?<\/UpdateVariable>/gi, '')
-      .replace(/<summernight_hook\b[\s\S]*?<\/summernight_hook>/gi, '')
-      .replace(/<summernight_variables\b[\s\S]*?<\/summernight_variables>/gi, '')
-      .trim();
+    if (main && String(main[1] || '').trim()) return clean(main[1]);
+    return clean(
+      text
+        .replace(/<UpdateVariable\b[\s\S]*?<\/UpdateVariable>/gi, '')
+        .replace(/<summernight_hook\b[\s\S]*?<\/summernight_hook>/gi, '')
+        .replace(/<summernight_variables\b[\s\S]*?<\/summernight_variables>/gi, '')
+    );
   }
 
   function getCleanedMainMessages() {
@@ -1054,7 +1068,8 @@
     hist.forEach(function (m) {
       if (!m) return;
       if (m.role !== 'user' && m.role !== 'assistant') return;
-      var c = String(m.content || '').trim();
+      var raw = m.role === 'assistant' ? stripHiddenCgThink(m.content) : String(m.content || '');
+      var c = raw.trim();
       if (!c) return;
       cleaned.push({ role: m.role, content: c });
     });

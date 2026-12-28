@@ -106,7 +106,8 @@
    * 切换立绘；Promise 在新立绘已显示（或无需切换）后 resolve。
    * 台词打字机应等此 Promise，保证「先换立绘再出字」。
    */
-  function setSprite(expr) {
+  function setSprite(expr, opts) {
+    var instant = !!(opts && opts.instant);
     return new Promise(function (resolve) {
       if (cgActive) {
         $('sprites').style.display = 'none';
@@ -137,8 +138,17 @@
         settled = true;
         clearTimeout(timer);
         if (token === spriteToken) {
+          if (instant) {
+            back.style.transition = 'none';
+            front.style.transition = 'none';
+          }
           back.className = 'layer show';
           front.className = 'layer';
+          if (instant) {
+            void back.offsetWidth;
+            back.style.transition = '';
+            front.style.transition = '';
+          }
           var t = front;
           front = back;
           back = t;
@@ -379,10 +389,80 @@
     return null;
   }
 
-  function paintCgImage(name) {
-    var url = name ? cgLibrary()[name] : '';
+  var activePaintCgName = '';
+
+  function setCgGeneratingFlag(on) {
+    var layer = $('cg');
+    if (layer) layer.classList.toggle('is-generating', !!on);
+  }
+
+  function applyCgUrl(url) {
     $('cgbg').style.backgroundImage = url ? 'url("' + url + '")' : '';
     $('cgmain').style.backgroundImage = url ? 'url("' + url + '")' : '';
+  }
+
+  function getCurrentMainMsgIndex(isStreaming) {
+    try {
+      if (window.天青_save && typeof window.天青_save.load === 'function') {
+        var msgs = (window.天青_save.load() || {}).messages || [];
+        /* 流式期间新 user + assistant 尚未写入存档，即将落盘的 assistant 索引为 msgs.length + 1 */
+        if (isStreaming) return msgs.length + 1;
+        return msgs.length > 0 ? msgs.length - 1 : 0;
+      }
+    } catch (e) {}
+    return 0;
+  }
+
+  function enqueueDynamicCgs(modules, isStreaming) {
+    if (!window.天青_t2i || !window.天青_t2i.enqueue) return;
+    var list = Array.isArray(modules) ? modules : [];
+    var seen = Object.create(null);
+    var msgIdx = getCurrentMainMsgIndex(!!isStreaming);
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i];
+      if (!m || !m.cgMeta || !m.cgMeta.id || seen[m.cgMeta.id]) continue;
+      seen[m.cgMeta.id] = true;
+      window.天青_t2i.enqueue({
+        id: m.cgMeta.id,
+        scene: 'cg',
+        ratio: m.cgMeta.ratio,
+        prompt: m.cgMeta.prompt,
+        title: m.cgMeta.title,
+        mainMsgIndex: msgIdx,
+      });
+    }
+  }
+
+  function paintCgImage(name) {
+    activePaintCgName = name || '';
+    if (!name) {
+      setCgGeneratingFlag(false);
+      applyCgUrl('');
+      return;
+    }
+    if (String(name).indexOf('gen:') !== 0) {
+      setCgGeneratingFlag(false);
+      applyCgUrl(cgLibrary()[name] || '');
+      return;
+    }
+    var t2i = window.天青_t2i;
+    var st = t2i && t2i.getJobState ? t2i.getJobState(name) : null;
+    if (st && st.status === 'done' && st.url) {
+      setCgGeneratingFlag(false);
+      applyCgUrl(st.url);
+      return;
+    }
+    applyCgUrl('');
+    setCgGeneratingFlag(!st || st.status === 'generating');
+    if (window.天青_image_store && window.天青_image_store.getImageUrl) {
+      window.天青_image_store.getImageUrl(name).then(function (url) {
+        if (activePaintCgName !== name) return;
+        if (url) {
+          setCgGeneratingFlag(false);
+          applyCgUrl(url);
+        }
+      });
+    }
   }
 
   function fillCgCopy(mod) {
@@ -499,6 +579,8 @@
     var waitFade = opts && opts.waitFade;
     var wasActive = cgActive;
     cgActive = false;
+    activePaintCgName = '';
+    setCgGeneratingFlag(false);
     cgUiToken++;
     var el = $('cg');
     if (el) {
@@ -656,7 +738,7 @@
     }, 450);
   }
 
-  function presentLine(mod, instant) {
+  function presentLine(mod, instant, onVisualReady) {
     applyLineBg(mod);
     var body = $('dlg-body');
     var textEl = $('text');
@@ -683,18 +765,26 @@
     typing = true;
     if (body && !instant) body.classList.add('is-fading');
 
-    setSprite(mod.expr).then(function () {
-      if (token !== dlgToken) return;
+    setSprite(mod.expr, { instant: !!instant }).then(function () {
+      if (token !== dlgToken) {
+        if (typeof onVisualReady === 'function') onVisualReady();
+        return;
+      }
       if (instant || !body) {
         if (body) body.classList.remove('is-fading');
         startContent();
         refreshDlgHeight();
+        if (typeof onVisualReady === 'function') onVisualReady();
         return;
       }
       setTimeout(function () {
-        if (token !== dlgToken) return;
+        if (token !== dlgToken) {
+          if (typeof onVisualReady === 'function') onVisualReady();
+          return;
+        }
         startContent();
         refreshDlgHeight();
+        if (typeof onVisualReady === 'function') onVisualReady();
       }, DLG_FADE_MS);
     });
   }
@@ -782,6 +872,8 @@
     var mod = data.modules[idx];
     var instantLine = pendingInstantLine;
     pendingInstantLine = false;
+    var readyCb = pendingReadyCb;
+    pendingReadyCb = null;
     if (mod.type === 'cg') {
       dlgToken++;
       var body = $('dlg-body');
@@ -790,13 +882,15 @@
       $('speaker').className = 'narrator';
       $('text').textContent = '';
       refreshNav();
+      if (typeof readyCb === 'function') readyCb();
       if (autoPlay) scheduleAuto();
       return;
     }
     if (mod.type === 'line') {
-      presentLine(mod, instantLine);
-    } else if (autoPlay) {
-      scheduleAuto();
+      presentLine(mod, instantLine, readyCb);
+    } else {
+      if (typeof readyCb === 'function') readyCb();
+      if (autoPlay) scheduleAuto();
     }
     refreshNav();
   }
@@ -1213,6 +1307,7 @@
   }
 
   var pendingInstantLine = false;
+  var pendingReadyCb = null;
 
   function loadGal(galData, opts) {
     stopAuto();
@@ -1226,6 +1321,8 @@
     }
     idx = Math.min(start, max);
     lastExpr = null;
+    if (front) front.className = 'layer';
+    if (back) back.className = 'layer';
     typing = false;
     clearInterval(typer);
     dlgToken++;
@@ -1238,12 +1335,19 @@
     $('hint').textContent = '▼ 点击继续';
     onChoice = (opts && opts.onChoice) || null;
     pendingInstantLine = !!(opts && opts.instant);
+    pendingReadyCb = opts && typeof opts.onReady === 'function' ? opts.onReady : null;
     applyBgUpTo(idx >= max ? max - 1 : idx, { instant: true });
     if (!(opts && opts.instantBg === false)) {
       paintBG({ instant: true });
     }
     preloadExprs(data.modules);
+    enqueueDynamicCgs(data.modules);
     render();
+    if (pendingReadyCb) {
+      var leftoverCb = pendingReadyCb;
+      pendingReadyCb = null;
+      leftoverCb();
+    }
   }
 
   /** 开始流式本轮：队列清空，但保留上一句画面直到本轮首句闭合 */
@@ -1280,7 +1384,7 @@
     var oldLen = data.modules.length;
     data.modules = data.modules.concat(list);
     preloadExprs(list);
-
+    enqueueDynamicCgs(list, true);
     if (wasEmpty) {
       streamAwaiting = false;
       idx = 0;
@@ -1328,6 +1432,7 @@
     if (opts && opts.onChoice) onChoice = opts.onChoice;
     data = galData || { modules: [], choices: [] };
     preloadExprs(data.modules);
+    enqueueDynamicCgs(data.modules, false);
     var len = (data.modules || []).length;
 
     if (keepIdx < len) {
@@ -1411,6 +1516,21 @@
     syncCgToggle();
     if (window.天青_phone_fab && window.天青_phone_fab.bind) window.天青_phone_fab.bind();
     refreshDlgHeight();
+    if (!window.__tq_cg_t2i_bound) {
+      window.__tq_cg_t2i_bound = true;
+      window.addEventListener('tianqing-t2i-status', function (e) {
+        var d = e && e.detail;
+        if (!d || !d.id || d.id !== activePaintCgName) return;
+        if (d.status === 'done' && d.url) {
+          setCgGeneratingFlag(false);
+          applyCgUrl(d.url);
+        } else if (d.status === 'error') {
+          setCgGeneratingFlag(false);
+        } else if (d.status === 'generating') {
+          setCgGeneratingFlag(true);
+        }
+      });
+    }
     if (!window.__tq_dlg_height_resize) {
       window.__tq_dlg_height_resize = true;
       window.addEventListener('resize', function () {

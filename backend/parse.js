@@ -12,22 +12,33 @@
       snapshot: '',
       variablesRaw: '',
       hooks: [],
+      cgGens: [],
       format: '',
       partial: false,
       complete: true,
     };
   }
 
-  function pushLine(r, who, expr, text, cg, bg) {
+  function hashString(str) {
+    var h = 2166136261;
+    var s = String(str || '');
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36);
+  }
+
+  function pushLine(r, who, expr, text, cg, bg, cgMeta) {
     who = String(who || '').trim();
     expr = String(expr == null ? '' : expr).trim();
     text = String(text || '').trim();
     if (!text && !who) return;
     var isNarr = who === '旁白' || who === '旁白。' || !who;
-    /* 勿把 CG / 背景 开闭标签误解析成台词 */
-    if (/^cg$/i.test(who) || /^\/cg$/i.test(who)) return;
+    /* 勿把 CG / 背景 / 生图标签误解析成台词 */
+    if (/^cg(?:_gen|_think)?$/i.test(who) || /^\/cg(?:_think)?$/i.test(who)) return;
     if (who === '背景' || who === '/背景') return;
-    r.modules.push({
+    var item = {
       type: 'line',
       text: text,
       who: who || '旁白',
@@ -36,22 +47,24 @@
       cg: cg || null,
       bgId: bg && bg.id ? bg.id : null,
       bgName: bg && bg.name ? bg.name : null,
-    });
+    };
+    if (cgMeta) item.cgMeta = cgMeta;
+    r.modules.push(item);
   }
 
   /** 新格式：<说话人|表情|正文> 或 <说话人|正文> / <旁白|正文> */
-  function parseSummerNightTag(tagInner, r, cgScene, bgScene) {
+  function parseSummerNightTag(tagInner, r, cgScene, bgScene, cgMeta) {
     var parts = String(tagInner || '').split('|');
     if (parts.length >= 3) {
-      pushLine(r, parts[0], parts[1], parts.slice(2).join('|'), cgScene, bgScene);
+      pushLine(r, parts[0], parts[1], parts.slice(2).join('|'), cgScene, bgScene, cgMeta);
       return;
     }
     if (parts.length === 2) {
-      pushLine(r, parts[0], '-', parts[1], cgScene, bgScene);
+      pushLine(r, parts[0], '-', parts[1], cgScene, bgScene, cgMeta);
       return;
     }
     if (parts.length === 1 && parts[0].trim()) {
-      pushLine(r, '旁白', '-', parts[0], cgScene, bgScene);
+      pushLine(r, '旁白', '-', parts[0], cgScene, bgScene, cgMeta);
     }
   }
 
@@ -121,24 +134,60 @@
   }
 
   /** 扫描已闭合的 <...>；忽略末尾半截标签 */
+  /** 剥离已闭合的 <CG_THINK>...</CG_THINK>；若存在未闭合的起始标签，截断到其之前以免流式泄露 */
+  function stripCgThink(zone) {
+    var s = String(zone || '').replace(/<CG_THINK\b[^>]*>[\s\S]*?<\/CG_THINK>/gi, '');
+    var unclosed = s.search(/<CG_THINK\b[^>]*>/i);
+    if (unclosed >= 0) {
+      s = s.slice(0, unclosed);
+    }
+    return s;
+  }
+
+  /** 扫描已闭合的 <...>；忽略末尾半截标签 */
   function scanCompleteTags(zone, r) {
+    var cleanZone = stripCgThink(zone);
     var cgScene = null;
+    var cgMeta = null;
     var bgScene = null;
     var re = /<([^<>]+)>/g;
     var m;
-    while ((m = re.exec(zone))) {
+    while ((m = re.exec(cleanZone))) {
       var inner = m[1].trim();
       if (!inner) continue;
       var lower = inner.toLowerCase();
       if (isContainerTag(lower)) continue;
+      if (lower === 'cg_think' || lower === '/cg_think') continue;
 
       if (lower === '/cg') {
         cgScene = null;
+        cgMeta = null;
+        continue;
+      }
+      var cgGenMatch = inner.match(/^CG_GEN\s*\|\s*([^|]+)\s*\|\s*([\s\S]+)$/i);
+      if (cgGenMatch) {
+        var ratio = String(cgGenMatch[1] || '16:9').trim() || '16:9';
+        var restParts = String(cgGenMatch[2] || '').split('|');
+        var promptText = '';
+        var titleText = '';
+        if (restParts.length >= 2 && restParts[restParts.length - 1].trim().length <= 40) {
+          titleText = restParts.pop().trim();
+          promptText = restParts.join('|').trim();
+        } else {
+          promptText = String(cgGenMatch[2] || '').trim();
+        }
+        if (promptText) {
+          var genId = 'gen:' + hashString(ratio + '|' + promptText);
+          cgScene = genId;
+          cgMeta = { id: genId, ratio: ratio, prompt: promptText, title: titleText };
+          r.cgGens.push(cgMeta);
+        }
         continue;
       }
       var cgOpen = inner.match(/^CG\s*\|\s*(.+)$/i);
       if (cgOpen) {
         cgScene = String(cgOpen[1] || '').trim() || null;
+        cgMeta = null;
         continue;
       }
 
@@ -153,7 +202,7 @@
         continue;
       }
 
-      parseSummerNightTag(inner, r, cgScene, bgScene);
+      parseSummerNightTag(inner, r, cgScene, bgScene, cgMeta);
     }
   }
 

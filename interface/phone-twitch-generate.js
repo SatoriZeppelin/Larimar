@@ -339,25 +339,6 @@
   }
 
   function buildManualRefreshHook() {
-    var summary = '';
-    try {
-      if (window.天青_prompt_builder && typeof window.天青_prompt_builder.getLastMainChatTurnSummary === 'function') {
-        var turns = window.天青_prompt_builder.getLastMainChatTurnSummary() || [];
-        for (var i = turns.length - 1; i >= 0; i--) {
-          var c = String((turns[i] && turns[i].content) || '').trim();
-          if (!c || c.indexOf('（本轮暂无摘要）') >= 0) continue;
-          summary = c.replace(/^\[本轮剧情摘要\]\s*/i, '').trim();
-          if (summary) break;
-        }
-      }
-    } catch (e) {}
-    if (summary.length > 220) summary = summary.slice(0, 220) + '…';
-    if (summary) {
-      return (
-        '玩家手动刷新 Twitch 直播：请根据最近剧情生成天青（Larimar）的一场短直播切片。最近剧情：' +
-        summary
-      );
-    }
     return '玩家手动刷新 Twitch 直播：请生成与天青（Larimar）当前日常相关的一场短直播切片。';
   }
 

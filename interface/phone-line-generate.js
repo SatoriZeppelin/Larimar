@@ -110,16 +110,11 @@
       console.warn('[LINE] 未找到系统设置 · 手机 · ' + appId + ' 提示词');
       return '';
     }
-    var lineApi = getLineApi();
-    var recent =
-      lineApi && lineApi.buildLineRecentMessage
-        ? lineApi.buildLineRecentMessage(chat)
-        : '（暂无对话）';
+    // 保留历史占位符，等预设、世界书和变量组装完毕再统一计费裁剪。
     var user = resolveUserName();
     var timeLabel = formatGameTimeLabel();
     var hasTimeMacro = /\{\{\s*(time|game_time|line_time)\s*\}\}/i.test(tpl);
     var out = String(tpl)
-      .replace(/\{\{\s*line_recent_message\s*\}\}/g, recent)
       .replace(/\{\{\s*user\s*\}\}/g, user)
       .replace(/\{\{\s*hook\s*\}\}/g, hookText)
       .replace(/\{\{\s*(time|game_time|line_time)\s*\}\}/gi, timeLabel);

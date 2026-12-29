@@ -379,9 +379,6 @@
                       <span class="tq-check-box" aria-hidden="true"></span>
                       <span class="tq-check-label">自动进入CG模式</span>
                     </label>
-                    <p class="tq-hint">
-                      当预设时，触发CG图无需手动选择，而会自动进入和退出CG界面
-                    </p>
                     <label class="tq-check-row" for="cfg-cg-hide-toolbar">
                       <input type="checkbox" id="cfg-cg-hide-toolbar" checked />
                       <span class="tq-check-box" aria-hidden="true"></span>
@@ -454,7 +451,6 @@
                         <span class="tq-check-box" aria-hidden="true"></span>
                         <span class="tq-check-label">对话框动态高度</span>
                       </label>
-                      <p class="tq-hint">启用后，对话框高度将跟随文本高度而变化</p>
                     </div>
 
                     <div class="settings-l4">
@@ -639,9 +635,7 @@
                 <div class="settings-phone-split">
                 <section class="settings-l3 settings-phone">
                   <h3 class="settings-l3-title">手机</h3>
-                  <div class="settings-l4">
-                    <h4 class="settings-l4-title">手机时间</h4>
-                    <p class="settings-hint">固定使用游戏内时间（时间.具体时间），不跟随现实时钟。</p>
+                  <div class="settings-l4" hidden>
                     <div class="tq-radio-group" role="radiogroup" aria-label="手机时间" hidden>
                       <label class="tq-radio-opt" for="cfg-phone-time-real">
                         <input type="radio" name="cfg-phone-time" id="cfg-phone-time-real" value="real" />
@@ -921,7 +915,6 @@
                   <div class="opening-set-headbar">
                     <div class="opening-set-headbar-text">
                       <h3 class="settings-l3-title">开局列表</h3>
-                      <p class="tq-hint">默认以 2:3 封面展示；点击某张展开细节设定。至少保留一项。</p>
                     </div>
                     <span class="preset-panel-stat" id="opening-panel-stat">0/0 个可开局</span>
                   </div>
@@ -1055,6 +1048,9 @@
               </button>
               <button type="button" class="settings-subtab" data-sub="t2i">
                 <span class="sub-label">文生图</span>
+              </button>
+              <button type="button" class="settings-subtab" data-sub="memory">
+                <span class="sub-label">记忆</span>
               </button>
               <button type="button" class="settings-subtab" data-sub="misc">
                 <span class="sub-label">杂项</span>
@@ -1336,9 +1332,6 @@
                   <div class="preset-panel char-wb-panel prompt-panel">
                     <div class="preset-list-wrap">
                       <ul class="preset-list prompt-book-list" id="prompt-book-list"></ul>
-                      <p class="tq-hint preset-list-empty" id="prompt-list-empty">
-                        默认会显示「默认提示词」；导入世界书将新增一本
-                      </p>
                     </div>
                   </div>
                 </section>
@@ -1388,7 +1381,7 @@
                     </div>
                     <div class="var-view" data-viewpane="tree" hidden>
                       <div id="var-tree" class="var-tree" role="tree"></div>
-                      <p class="tq-hint var-tree-empty" id="var-tree-empty" hidden>右键空白处可新建 Object</p>
+                      <p class="tq-hint var-tree-empty" id="var-tree-empty" hidden>右键空白处新建对象</p>
                     </div>
                   </div>
                 </section>
@@ -1514,7 +1507,6 @@
                 <section class="settings-l3 settings-phone-sys">
                   <div class="char-pane-head prompt-pane-head phone-sys-head">
                     <h3 class="char-pane-title">手机</h3>
-                    <p class="tq-hint phone-sys-hint">各 App 独立生成时使用的提示词模板</p>
                   </div>
                   <nav class="phone-app-tabs settings-tabs" id="phone-app-tabs" aria-label="手机提示词"></nav>
                   <div class="preset-panel char-wb-panel phone-prompt-panel">
@@ -1524,6 +1516,32 @@
               </div>
               <div class="settings-subpane" data-subpane="t2i">
                 <section class="settings-l3 settings-t2i" id="settings-t2i-root"></section>
+              </div>
+              <div class="settings-subpane" data-subpane="memory">
+                <section class="settings-l3">
+                  <h3 class="settings-l3-title">主线记忆</h3>
+                  <div class="settings-l4">
+                    <label class="tq-check-row">
+                      <input type="checkbox" id="cfg-memory-summary" checked />
+                      <span class="tq-check-box" aria-hidden="true"></span>
+                      <span class="tq-check-label">超出保留轮数后使用剧情摘要</span>
+                    </label>
+                  </div>
+                  <div class="settings-l4">
+                    <h4 class="settings-l4-title" id="memory-main-label">主线生成 · 保留全文轮数</h4>
+                    <div class="tq-slider">
+                      <div class="tq-range-wrap"><input type="range" class="tq-range" id="cfg-memory-main" aria-labelledby="memory-main-label" min="0" max="100" value="5" /></div>
+                      <input type="text" class="tq-slider-num" id="cfg-memory-main-num" aria-labelledby="memory-main-label" inputmode="numeric" value="5" />
+                    </div>
+                  </div>
+                  <div class="settings-l4">
+                    <h4 class="settings-l4-title" id="memory-phone-label">手机 APP 生成 · 保留主线全文轮数</h4>
+                    <div class="tq-slider">
+                      <div class="tq-range-wrap"><input type="range" class="tq-range" id="cfg-memory-phone" aria-labelledby="memory-phone-label" min="0" max="100" value="1" /></div>
+                      <input type="text" class="tq-slider-num" id="cfg-memory-phone-num" aria-labelledby="memory-phone-label" inputmode="numeric" value="1" />
+                    </div>
+                  </div>
+                </section>
               </div>
               <div class="settings-subpane" data-subpane="misc">
                 <section class="settings-l3 settings-misc">
@@ -1623,7 +1641,7 @@
           </p>
         </div>
         <div class="char-help-actions">
-          <button type="button" class="tq-preset-btn" id="btn-char-help-close">知道了</button>
+          <button type="button" class="tq-preset-btn" id="btn-char-help-close">奶龙奶龙奶</button>
         </div>
       </div>
     </div>
@@ -1761,21 +1779,22 @@
     <script src="interface/phone-compose.js"></script>
     <script src="backend/preset.js"></script>
     <script src="backend/stat-data.js"></script>
-    <script src="backend/prompt-builder.js?v=20260911b"></script>
+    <script src="backend/memory.js?v=20260912d"></script>
+    <script src="backend/prompt-builder.js?v=20260912b"></script>
     <script src="backend/regex.js"></script>
-    <script src="backend/save.js?v=20260809a"></script>
-    <script src="backend/chat.js?v=20260905a"></script>
+    <script src="backend/save.js?v=20260912a"></script>
+    <script src="backend/chat.js?v=20260912a"></script>
     <script src="backend/hooks.js?v=20260911c"></script>
 
     <script src="interface/stage.js?v=20260910p"></script>
     <script src="interface/phone-apps.js?v=20260904b"></script>
     <script src="interface/phone-line-room-tools.js?v=20260909b"></script>
-    <script src="interface/phone-line.js?v=20260911c"></script>
-    <script src="interface/phone-line-generate.js?v=20260911b"></script>
-    <script src="interface/phone-twitter.js?v=20260911c"></script>
-    <script src="interface/phone-twitter-generate.js?v=20260910a"></script>
-    <script src="interface/phone-twitch.js?v=20260911b"></script>
-    <script src="interface/phone-twitch-generate.js?v=20260905a"></script>
+    <script src="interface/phone-line.js?v=20260912a"></script>
+    <script src="interface/phone-line-generate.js?v=20260912a"></script>
+    <script src="interface/phone-twitter.js?v=20260912a"></script>
+    <script src="interface/phone-twitter-generate.js?v=20260912b"></script>
+    <script src="interface/phone-twitch.js?v=20260912a"></script>
+    <script src="interface/phone-twitch-generate.js?v=20260912b"></script>
     <script src="interface/phone-agency.js?v=20260904b"></script>
     <script src="interface/phone-layout-preview.js"></script>
     <script src="interface/phone.js?v=20260902a"></script>
@@ -1784,19 +1803,19 @@
     <script src="interface/opening-select.js?v=20260910c"></script>
     <script src="interface/title.js?v=20260910a"></script>
     <script src="interface/asset-preload.js?v=20260809g"></script>
-    <script src="interface/settings-api.js?v=20260911a"></script>
+    <script src="interface/settings-api.js?v=20260912d"></script>
     <script src="interface/settings-preset.js"></script>
     <script src="interface/settings-regex.js"></script>
     <script src="interface/settings-prompt.js?v=20260911b"></script>
     <script src="interface/settings-variable.js?v=20260903a"></script>
     <script src="backend/variable-commands.js?v=20260902g"></script>
     <script src="interface/settings-image.js?v=20260911a"></script>
-    <script src="interface/settings-phone-sys.js?v=20260910e"></script>
+    <script src="interface/settings-phone-sys.js?v=20260912c"></script>
     <script src="interface/settings-t2i.js?v=20260911b"></script>
     <script src="interface/settings-user.js"></script>
     <script src="interface/settings-opening.js?v=20260826f"></script>
     <script src="interface/settings-character.js"></script>
-    <script src="interface/settings.js?v=20260910a"></script>
+    <script src="interface/settings.js?v=20260912d"></script>
     <script src="interface/app.js?v=20260910a"></script>
   </body>
 </html>

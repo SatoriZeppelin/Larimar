@@ -1051,6 +1051,34 @@
     if (window.天青_phone_layout_preview && window.天青_phone_layout_preview.mount) {
       window.天青_phone_layout_preview.mount();
     }
+    var memoryToggle = $('cfg-memory-summary');
+    if (memoryToggle && window.天青_memory) {
+      var memory = window.天青_memory;
+      var keys = ['main', 'phone'];
+      var refreshMemory = function () {
+        var cfg = memory.loadSettings();
+        memoryToggle.checked = cfg.summarize;
+        keys.forEach(function (key) {
+          var range = $('cfg-memory-' + key);
+          var num = $('cfg-memory-' + key + '-num');
+          range.value = num.value = cfg[key];
+          range.disabled = num.disabled = !cfg.summarize;
+          setRangePct(range);
+        });
+      };
+      var updateMemory = function () {
+        try {
+          memory.saveSettings({ summarize: memoryToggle.checked,
+            main: Number($('cfg-memory-main').value), phone: Number($('cfg-memory-phone').value) });
+        } catch (e) { toast('记忆设置保存失败，请检查本地存储'); }
+        refreshMemory();
+      };
+      refreshMemory();
+      memoryToggle.addEventListener('change', updateMemory);
+      keys.forEach(function (key) {
+        bindSliderPair('cfg-memory-' + key, 'cfg-memory-' + key + '-num', updateMemory);
+      });
+    }
     if (window.天青_settings_api) window.天青_settings_api.bind();
     if (window.天青_settings_preset) window.天青_settings_preset.bind();
     if (window.天青_settings_regex) window.天青_settings_regex.bind();

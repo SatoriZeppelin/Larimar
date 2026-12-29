@@ -137,11 +137,27 @@
     return o;
   }
 
+  function addRoleMemoryRule(data) {
+    if (data.roleMemoryRuleAdded && data.linePrivacyRuleAdded) return data;
+    var rule = '统一记忆，区分角色知情权限，而不是区分 APP';
+    var privacy = '思考区分公开消息和私密消息，额外思考LINE消息的保密程度，确保私密消息不会被透露给观众和粉丝';
+    ['twitter', 'twitch'].forEach(function (id) {
+      var text = data.prompts[id] ?? DEFAULT_PROMPTS[id];
+      if (!text) return;
+      if (!data.roleMemoryRuleAdded && !text.includes(rule)) text += '\n\n' + rule;
+      if (!data.linePrivacyRuleAdded && !text.includes(privacy)) text += '\n\n' + privacy;
+      data.prompts[id] = text;
+    });
+    data.roleMemoryRuleAdded = true;
+    data.linePrivacyRuleAdded = true;
+    return data;
+  }
+
   function loadStore() {
     try {
       var raw = localStorage.getItem(KEY);
       if (!raw) {
-        var fresh = defaultStore();
+        var fresh = addRoleMemoryRule(defaultStore());
         try {
           localStorage.setItem(KEY, JSON.stringify(fresh));
           localStorage.setItem(LINE_PROMPT_VER_KEY, String(LINE_PROMPT_VER));
@@ -152,13 +168,13 @@
         } catch (e) {}
         return fresh;
       }
-      var data = normalizeStore(JSON.parse(raw));
+      var data = addRoleMemoryRule(normalizeStore(JSON.parse(raw)));
       try {
         localStorage.setItem(KEY, JSON.stringify(data));
       } catch (e) {}
       return data;
     } catch (e) {
-      return defaultStore();
+      return addRoleMemoryRule(defaultStore());
     }
   }
 

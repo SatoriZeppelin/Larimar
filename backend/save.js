@@ -84,9 +84,11 @@
     return d;
   }
 
-  function setLastRaw(raw) {
+  function setLastRaw(raw, gameTime) {
     var d = load();
     d.lastRaw = raw || '';
+    var last = d.messages[d.messages.length - 1];
+    if (gameTime && last && last.role === 'assistant' && last.content === raw) last.gameTime = gameTime;
     save(d);
     return d;
   }

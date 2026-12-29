@@ -121,13 +121,13 @@
 
     window.天青_save.push('user', userLine);
     window.天青_save.push('assistant', raw);
-    window.天青_save.setLastRaw(raw);
 
     logAiReply(raw, data, { source: '主线' });
 
     if (data && data.variablesRaw && window.天青_variable_commands) {
       window.天青_variable_commands.applyRaw(data.variablesRaw);
     }
+    window.天青_save.setLastRaw(raw, window.天青_phone_line?.readGameParts());
     if (window.天青_phone_twitter && typeof window.天青_phone_twitter.decayTrendsForMainLine === 'function') {
       window.天青_phone_twitter.decayTrendsForMainLine();
     }

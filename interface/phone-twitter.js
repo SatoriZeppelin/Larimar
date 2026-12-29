@@ -1036,6 +1036,7 @@
       id: 'c_' + Date.now(),
       name: '天青', handle: OFFICIAL, avatar: tqAvatar(), verified: true,
       mainMsgIndex: getCurrentMainAsstIndex(),
+      gameTime: window.天青_phone_line.readGameParts(),
       text: text,
       time: '刚刚',
       likes: 0,

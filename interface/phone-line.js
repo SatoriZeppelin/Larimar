@@ -1572,6 +1572,7 @@
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,
     /** 私聊 · 填充 {{line_recent_message}}（最近 20 条，双方） */
     buildLineRecentMessage: buildLineRecentMessage,
+    formatDmRecentLine: formatDmRecentLine,
     LINE_RECENT_LIMIT: LINE_RECENT_LIMIT,
     loadStore: loadStore,
     saveStore: saveStore,

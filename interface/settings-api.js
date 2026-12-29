@@ -368,7 +368,7 @@
       '<button type="button" class="tq-field-icon tq-field-caret" data-act="model-menu" aria-label="选择模型" title="选择模型" aria-expanded="false">' +
       '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path fill="currentColor" d="M6.2 9.2h11.6L12 16.4 6.2 9.2z"/></svg>' +
       '</button></div><ul class="tq-model-menu" hidden role="listbox"></ul></div>' +
-      '<p class="tq-hint">可直接输入模型名，也可先获取列表后选择。</p></div>' +
+      '</div>' +
       '<div class="settings-api-actions">' +
       '<button type="button" class="tq-action-btn" data-act="connect">获取模型列表</button>' +
       '<button type="button" class="tq-action-btn" data-act="test">发送测试消息</button></div>' +

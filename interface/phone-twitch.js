@@ -639,7 +639,8 @@
     var payload = yen ? '[SC|' + id + '|' + yen + '|' + t + ']' : '[弹幕|' + id + '|' + t + ']';
     if (session.pictureId) {
       var events = session.viewerEvents || [];
-      events.push([getCurrentMainAsstIndex(), yen ? 'Twitch SC ¥' + yen : 'Twitch 弹幕', id, t.slice(0, 280)]);
+      events.push([getCurrentMainAsstIndex(), yen ? 'Twitch SC ¥' + yen : 'Twitch 弹幕', id, t.slice(0, 280),
+        window.天青_phone_line.readGameParts()]);
       session.viewerEvents = events.slice(-6);
       persistSession(session);
     }
@@ -1262,6 +1263,7 @@
     copy.pictureId = 'gen:twitch:' + bind + ':' + Date.now().toString(36) + Math.random().toString(36).slice(2);
     copy.status = 'live';
     copy.played = 0;
+    copy.gameTime = window.天青_phone_line.readGameParts();
     copy.viewerEvents = [];
     delete copy.replayMode;
     delete copy.pictureFrames;
@@ -1351,6 +1353,13 @@
     markUnread: markUnread,
     getUnreadCount: getUnreadCount,
     formatLastLiveForPrompt: formatLastLiveForPrompt,
+    memorySessions: function () {
+      return listLiveEntries().filter(function (entry) { return entry.data; }).map(function (entry) {
+        var d = entry.data;
+        return { index: entry.mainMsgIndex, gameTime: d.gameTime, title: streamTitle(d),
+          form: d.form, bg: d.bg, lines: airedModules(d).map(formatModuleLine), events: d.viewerEvents || [] };
+      });
+    },
     recentEvents: recentEvents,
     trimToMainMsgIndex: trimToMainMsgIndex,
     resetToInitial: resetToInitial,

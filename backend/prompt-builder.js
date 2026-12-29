@@ -302,13 +302,13 @@
 
   function cleanChatTurns(messages) {
     var out = [];
-    (messages || []).forEach(function (m) {
+    (messages || []).forEach(function (m, index) {
       if (!m) return;
       if (m.role !== 'user' && m.role !== 'assistant') return;
       var raw = m.role === 'assistant' ? stripHiddenCgThink(m.content) : String(m.content || '');
       var c = raw.trim();
       if (!c) return;
-      out.push({ role: m.role, content: c });
+      out.push({ role: m.role, content: c, gameTime: m.gameTime, memoryIndex: m.memoryIndex ?? index });
     });
     return out;
   }
@@ -401,7 +401,7 @@
     var has = list.some(function (m) {
       return m.role === 'assistant' && m.content === opening;
     });
-    if (!has) list.unshift({ role: 'assistant', content: opening });
+    if (!has) list.unshift({ role: 'assistant', content: opening, memoryIndex: -1 });
     return list;
   }
 
@@ -883,7 +883,7 @@
     if (personaDepth) depthItems.push(personaDepth);
 
     var userLine = String(userText || '').trim() || '（请根据当前状态继续演出下一轮）';
-    chatMsgs.push({ role: 'user', content: userLine });
+    chatMsgs.push({ role: 'user', content: userLine, currentAction: true });
 
     injectDepthEntries(chatMsgs, depthItems);
 
@@ -943,7 +943,6 @@
       role: 'user',
       content: String(linePrompt || '').trim() || '（请回复 LINE 私聊）',
     });
-    insertPhoneContextBeforeUser(chatMsgs, extraOpts);
     injectDepthEntries(chatMsgs, depthItems);
 
     if (wiBuckets.anBottom && wiBuckets.anBottom.length) {
@@ -1140,136 +1139,6 @@
     return text;
   }
 
-  function scanHasTwitch(text) {
-    return /twitch|直播|老鼠台/i.test(String(text || ''));
-  }
-
-  function scanHasTwitter(text) {
-    var s = String(text || '');
-    if (/twitter|推特|推文|推|SNS/i.test(s)) return true;
-    return /(?:^|[^A-Za-z0-9_])X(?:[^A-Za-z0-9_]|$)/.test(s) || s.indexOf('Ｘ') >= 0;
-  }
-
-  // 读取当前存档，不复制事件日志。删除或回退后以各 App 的记录为准。
-  function recentPhoneEvents(target, userText) {
-    var phone = window.天青_phone;
-    if (!phone || !phone.getCurrentMainAsstIndex) return '';
-    var end = phone.getCurrentMainAsstIndex();
-    var start = Math.max(-1, end - 4);
-    var events = [];
-    function add(index, source, author, text) {
-      if (!Number.isInteger(index) || index < start || index > end || !text) return;
-      events.push([index, source, String(author || '').slice(0, 40), String(text).replace(/\s+/g, ' ').trim().slice(0, 280)]);
-    }
-    var twitter = window.天青_phone_twitter;
-    if (twitter && twitter.loadStore) {
-      var tweets = twitter.loadStore().tweets || [];
-      var posts = [], replies = [];
-      tweets.forEach(function (t, i) {
-        if (!t) return;
-        var body = (t.text || '') + (t.photoId ? ' [图片]' : '');
-        if (i < 3 || /^tw_post_/.test(t.id)) posts.push([t.mainMsgIndex, 'Twitter', t.handle, body]);
-        (t.comments || []).forEach(function (c) {
-          if (c && Number.isInteger(c.mainMsgIndex)) replies.push([c.mainMsgIndex, 'Twitter', c.handle,
-            '回复 @' + t.handle + '「' + body.slice(0, 48) + '」：' + c.text]);
-        });
-      });
-      posts.slice(0, 5).reverse().forEach(function (p) { add.apply(null, p); });
-      replies.sort(function (a, b) { return a[0] - b[0]; }).slice(-3).forEach(function (p) { add.apply(null, p); });
-    }
-    var twitch = window.天青_phone_twitch;
-    if (twitch && twitch.recentEvents) twitch.recentEvents().forEach(function (p) {
-      if (userText && p[1] === 'Twitch 弹幕' && userText.includes('[弹幕|' + p[2] + '|' + p[3] + ']')) return;
-      if (userText && p[1].startsWith('Twitch SC ¥') && userText.includes('[SC|' + p[2] + '|' + p[1].split('¥')[1] + '|' + p[3] + ']')) return;
-      add.apply(null, p);
-    });
-    if (target === 'main' && window.天青_phone_line) {
-      var chat = window.天青_phone_line.loadStore().chats.tianqing;
-      if (chat && chat.type !== 'group') (chat.messages || []).slice(-6).forEach(function (m) {
-        if (!m) return;
-        var text = m.type === 'photo' ? '[图片] ' + (m.me ? m.text || '' : '') : m.text || m.sticker || m.kind;
-        add(m.mainMsgIndex, 'LINE 私聊', m.me ? '制作人' : '天青', text);
-      });
-    }
-    events.sort(function (a, b) { return a[0] - b[0]; });
-    var limit = Math.min(900, Math.floor(getContextLength() / 8));
-    while (events.length) {
-      var payload = JSON.stringify({手机近期事件: events}).replace(/</g, '＜').replace(/>/g, '＞').replace(/\{\{/g, '｛｛');
-      if (estimateTokens(payload) <= limit) return payload;
-      events.shift();
-    }
-    return '';
-  }
-
-  // 公开渠道不读取私聊，也不拿私聊做关键词扫描。
-  function buildPhoneSideContext(opts) {
-    opts = opts || {};
-    var chatId = opts.chatId || 'tianqing';
-    var turns = getMainTurns();
-    var last = turns.length ? turns[turns.length - 1] : null;
-    var lastFive = turns.slice(-5);
-    var sections = [];
-
-    var full = formatLastFullTurn(last);
-    if (full) {
-      sections.push('[主线最近 1 轮 · 完整剧情]\n' + full);
-    }
-
-    var summaryLines = [];
-    lastFive.forEach(function (turn, i) {
-      var line = formatTurnSummaryLine(turn, i + 1);
-      if (line) summaryLines.push(line);
-    });
-    if (summaryLines.length) {
-      sections.push('[主线最近 5 轮 · 摘要]\n' + summaryLines.join('\n'));
-    }
-
-    var publicApp = opts.channel === 'twitter' || opts.channel === 'twitch';
-    var line100 = publicApp ? '' : lineRecentText(chatId, 100);
-    if (line100) {
-      sections.push('[最近 100 条私聊]\n' + line100);
-    }
-
-    var scan = (full || '') + '\n' + (publicApp ? '' : lineRecentText(chatId, 50));
-    if (!publicApp && scanHasTwitch(scan)) {
-      var twitchApi = window.天青_phone_twitch;
-      var liveText =
-        twitchApi && typeof twitchApi.formatLastLiveForPrompt === 'function'
-          ? twitchApi.formatLastLiveForPrompt()
-          : '';
-      if (liveText) sections.push('[最近一次直播全文]\n' + liveText);
-    }
-    if (scanHasTwitter(scan)) {
-      var twApi = window.天青_phone_twitter;
-      var twText =
-        twApi && typeof twApi.formatContextForPrompt === 'function'
-          ? twApi.formatContextForPrompt()
-          : '';
-      if (twText) sections.push('[Twitter 热搜与最近推文]\n' + twText);
-    }
-
-    if (!sections.length) return '';
-    return '[手机上下文]\n' + sections.join('\n\n');
-  }
-
-  function insertPhoneContextBeforeUser(messages, opts) {
-    var pack = buildPhoneSideContext(opts);
-    if (pack) insertBeforeUser(messages, { role: 'system', content: pack });
-    var events = recentPhoneEvents((opts && opts.channel) || 'line');
-    if (events) insertBeforeUser(messages, { role: 'user', content: events });
-  }
-
-  function insertBeforeUser(messages, msg) {
-    var idx = messages.length;
-    for (var i = messages.length - 1; i >= 0; i--) {
-      if (messages[i] && messages[i].role === 'user') {
-        idx = i;
-        break;
-      }
-    }
-    messages.splice(idx, 0, msg);
-  }
-
   /**
    * LINE 用：主线最近 1 轮改为总结性消息（避免塞入整段 summernight XML）
    * @returns {Array<{role:string,content:string}>}
@@ -1296,7 +1165,7 @@
   function buildChatMessages(opts) {
     opts = opts || {};
     var preset = resolveActivePreset();
-    var savedHistory = ensureOpeningInHistory(opts.history || []);
+    var savedHistory = ensureOpeningInHistory(opts.history || window.天青_save?.load().messages || []);
     var userText = opts.userText || '';
     var scan = buildScanText(savedHistory, userText);
     var wi = activateWorldbookBuckets(scan, preset);
@@ -1345,62 +1214,8 @@
       relativeEntries.push(item);
     });
 
-    var shellFlags = {
-      sawWiBefore: false,
-      sawWiAfter: false,
-      personaPromptInjected: false,
-      chatInserted: false,
-    };
-    var shellMessages = [];
-    applyRelativePresetEntries(shellMessages, relativeEntries, {
-      wi: wi,
-      stateBlock: stateBlock,
-      absolutePrompts: absolutePrompts,
-      history: [],
-      userText: '',
-      includeHistory: false,
-      flags: shellFlags,
-      diag: { markers: [], skipped: [], included: [] },
-    });
-    finalizePresetShell(shellMessages, {
-      wi: wi,
-      stateBlock: stateBlock,
-      absolutePrompts: absolutePrompts,
-      history: [],
-      userText: '',
-      flags: shellFlags,
-      diag: null,
-      skipHistoryAppend: true,
-    });
-
-    var fixedTokens =
-      estimateMessagesTokens(shellMessages) + measureHistoryInjectionsTokens(wi, absolutePrompts, userText);
-    var contextLength = getContextLength();
-    var events = opts.skipPhoneEvents ? '' : recentPhoneEvents('main', userText);
-    var eventMessage = { role: 'user', content: events };
-    if (events && contextLength - fixedTokens - estimateMessageTokens(eventMessage) < 512) events = '';
-    if (events) fixedTokens += estimateMessageTokens(eventMessage);
-    var historyBudget = Math.max(512, contextLength - fixedTokens);
-    var picked = selectHistoryByTokenBudget(savedHistory, userText, historyBudget);
-    var history = picked.history;
-
-    diag.history = {
-      contextLength: contextLength,
-      fixedTokens: fixedTokens,
-      historyBudget: historyBudget,
-      savedTurns: cleanChatTurns(savedHistory).length,
-      pickedTurns: picked.picked,
-      totalTurns: picked.total,
-      usedTokens: picked.used,
-      allIncluded: !!picked.allIncluded,
-      forcedAll: !!picked.forcedAll,
-      tokenizer:
-        window.天青_tokens && window.天青_tokens.resolveEncoding
-          ? window.天青_tokens.resolveEncoding()
-          : 'fallback',
-    };
-
-    messages = [];
+    // 这里仅组装固定项；历史在变量替换后与手机事件共用同一份预算。
+    var history = [];
     var buildFlags = {
       sawWiBefore: false,
       sawWiAfter: false,
@@ -1475,8 +1290,11 @@
       }
       return { role: m.role, content: content };
     });
-    if (events) insertBeforeUser(result, eventMessage);
-    return result;
+    if (opts.skipPhoneEvents) return result;
+    return window.天青_memory.inject(result, 'main', {
+      history: savedHistory, userText: userText,
+      targetIndex: messages.findIndex(function (m) { return m.currentAction; }),
+    });
   }
 
   /**
@@ -1494,6 +1312,8 @@
     var preset = resolveActivePreset();
     var linePrompt = String(opts.linePrompt || '').trim();
     var scan = String(opts.scanText != null ? opts.scanText : linePrompt);
+    // 保留角色世界书的近期私聊关键词扫描，不再把这段历史重复发送。
+    scan = scan.replace(/\{\{\s*line_recent_message\s*\}\}/g, function () { return lineRecentText(opts.chatId, 20); });
     var wi = activateWorldbookBuckets(scan, preset, collectLineWorldbookPool());
     var promptEntries = getOrderedPromptEntries(preset);
 
@@ -1654,13 +1474,14 @@
         ? window.天青_stat_data.substituteStatDataMacros
         : null;
 
-    return messages.map(function (m) {
+    var result = messages.map(function (m) {
       var content = m.content;
       if (substitute && content != null && content !== '') {
         content = substitute(content);
       }
       return { role: m.role, content: content };
     });
+    return window.天青_memory.inject(result, 'line', opts);
   }
 
   /**
@@ -1742,7 +1563,6 @@
       content: linePrompt || '（请根据钩子回复 LINE 私聊）',
     };
     messages.push(hookUser);
-    insertPhoneContextBeforeUser(messages, opts);
     if (personaDepth) {
       injectDepthEntries(messages, [personaDepth]);
     }
@@ -1770,12 +1590,15 @@
         ? window.天青_stat_data.substituteStatDataMacros
         : null;
 
-    return messages.map(function (m) {
+    var result = messages.map(function (m) {
       var content = m.content;
       if (substitute && content != null && content !== '') {
         content = substitute(content);
       }
       return { role: m.role, content: content };
+    });
+    return window.天青_memory.inject(result, opts.channel || 'line', {
+      chatId: opts.chatId, targetIndex: messages.indexOf(hookUser),
     });
   }
 
@@ -1831,7 +1654,6 @@
     extractMainTurnSummary: extractMainTurnSummary,
     extractMainTurnFull: extractMainTurnFull,
     getMainTurns: getMainTurns,
-    buildPhoneSideContext: buildPhoneSideContext,
     selectHistoryByTokenBudget: selectHistoryByTokenBudget,
     ensureOpeningInHistory: ensureOpeningInHistory,
     estimateMessageTokens: estimateMessageTokens,

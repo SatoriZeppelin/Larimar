@@ -17,6 +17,8 @@
   /* 与 resource/seed.json 的 api 对齐（不含密钥/模型） */
   var DEFAULTS = {
     mode: 'direct',
+    proxyMode: 'direct',
+    proxyUrl: 'http://127.0.0.1:8787',
     /** openai | openai-responses | claude | gemini */
     protocol: 'openai',
     baseUrl: '',
@@ -633,53 +635,93 @@
     );
   }
 
-  function makeApiError(status, bodyText, statusText) {
-    var full = String(bodyText || statusText || '').trim();
-    var pretty = full;
-    var shortMsg = '';
-    try {
-      var parsed = JSON.parse(full);
-      if (parsed && parsed.error) {
-        var eobj = parsed.error;
-        shortMsg = (typeof eobj === 'string' ? eobj : eobj.message || eobj.code || '') || '';
-        if (eobj && eobj.code && shortMsg && String(shortMsg).indexOf(eobj.code) < 0) {
-          shortMsg = String(eobj.code) + '：' + shortMsg;
-        }
-      } else if (parsed && parsed.message) {
-        shortMsg = String(parsed.message);
-      }
-      pretty = JSON.stringify(parsed, null, 2);
-    } catch (e) {
-      /* 保持原文 */
-    }
-    var display = String(shortMsg || pretty || statusText || 'API 请求失败')
-      .replace(/\s+/g, ' ')
-      .trim();
-    var err = new Error(display);
-    err.name = 'ApiError';
-    err.status = status || 0;
-    err.body = pretty || full;
-    err.codeLabel = status ? 'HTTP ' + status : '请求错误';
+  function diagnosticUrl(url) {
+    return String(url || '').replace(/([?&](?:key|api_key|token|access_token)=)[^&]*/gi, '$1[已隐藏]');
+  }
+
+  function wrapEndpointProxy(targetUrl, profile) {
+    var target = new URL(targetUrl);
+    if (!['http:', 'https:'].includes(target.protocol) || target.username || target.password) throw new TypeError('API 地址必须为 HTTP(S)，且不得包含账号密码');
+    var mode = profile?.proxyMode || 'direct';
+    if (!['direct', 'local', 'custom'].includes(mode)) throw new TypeError('无效代理模式');
+    if (mode === 'direct' || (mode === 'local' && ['127.0.0.1','localhost','[::1]'].includes(target.hostname))) return targetUrl;
+    var prefix = mode === 'local' ? DEFAULTS.proxyUrl : String(profile.proxyUrl || '').trim();
+    var parsed;
+    try { parsed = new URL(prefix.replaceAll('{url}', 'target')); }
+    catch (error) { throw new TypeError('自定义可信代理地址必须为合法 HTTP(S) URL'); }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.hash || (parsed.search && !prefix.includes('{url}'))) throw new TypeError('自定义可信代理地址必须为合法 HTTP(S) 前缀或 {url} 模板');
+    return prefix.includes('{url}') ? prefix.replaceAll('{url}', encodeURIComponent(targetUrl)) : prefix.replace(/\/+$/, '') + '/' + targetUrl;
+  }
+
+  function makeNetworkError(error, profile, url) {
+    var proxied = (profile?.proxyMode || 'direct') !== 'direct';
+    var title = proxied ? '可信代理连接失败' : '网络连接失败（疑似 CORS 跨域拦截或地址不可达）';
+    var advice = proxied ? '检查本地 node proxy/server.js 是否运行（http://127.0.0.1:8787/health），或自定义代理地址、证书及 CORS 设置。' :
+      '1) 浏览器直连第三方反代常被 CORS 跨域策略拦截，请将当前端点的「代理模式」切换为「本地代理 (127.0.0.1:8787)」重试；2) 检查 API 地址拼写、HTTPS 证书或系统代理状态。';
+    var err = new Error(title + '。' + advice + ' 原因：' + String(error?.message || error));
+    err.name = 'NetworkError'; err.status = 0; err.codeLabel = title;
+    err.body = advice + '\n请求：' + diagnosticUrl(url); err.cause = error;
     return err;
   }
 
-  /**
-   * 返回体缺少约定标签 / 无法解析时使用；弹窗正文展示 API 原文。
-   * @param {string} scope 如「主线」「LINE」
-   * @param {string} expected 如 '<summernight>…</summernight>'
-   * @param {string} raw API 原文
-   */
+  async function fetchEndpoint(url, init, profile, fetcher) {
+    var requestUrl = wrapEndpointProxy(url, profile);
+    var actualProfile = requestUrl === url ? Object.assign({}, profile, {proxyMode:'direct'}) : profile;
+    try { return await (fetcher || window.fetch).call(window, requestUrl, init); }
+    catch (error) {
+      if (isAbortError(error) || init?.signal?.aborted) throw error;
+      if (error?.name === 'TypeError' || /Failed to fetch|Load failed|NetworkError|network request failed/i.test(String(error?.message || error))) throw makeNetworkError(error, actualProfile, url);
+      throw error;
+    }
+  }
+
+  function makeApiError(status, bodyText, statusText, url) {
+    var full = String(bodyText || '').trim(), pretty = full, shortMsg = '';
+    if (full) {
+      try {
+        var parsed = JSON.parse(full), upstream = parsed?.error || parsed?.response?.error;
+        shortMsg = typeof upstream === 'string' ? upstream : String(upstream?.message || upstream?.code || parsed?.message || '');
+        pretty = JSON.stringify(parsed, null, 2);
+      } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+    }
+    var titles = {401:'密钥无效或鉴权失败',402:'余额不足',403:'无访问权限或余额不足',404:'接口或模型未找到',405:'请求方法被拒绝',429:'并发或速率限流',502:'上游反代网关异常',503:'上游服务拥塞或不可用',504:'上游网关超时'};
+    var advice = status === 405 ? '常见原因：1) 把服务商前端网页地址填成了 API 地址；2) 地址末尾漏了 /v1（或多了错误后缀）；3) 该端点仅支持 /v1/responses 或 Claude/Gemini 协议，请核对「接口协议」选项。' :
+      status === 404 ? '检查是否漏写 /v1、模型名不存在或选错协议（Chat / Responses / Gemini v1beta）。请求路径：' + diagnosticUrl(url) :
+      [401,402,403].includes(status) ? '请检查 API Key、模型访问权限与账户余额。' :
+      status === 429 ? '请降低并发与请求频率，等待限流恢复。' :
+      [502,503,504].includes(status) ? '请检查上游反代状态、网关超时及模型节点拥塞。' : '';
+    var html = /^</.test(full), invalidJson = /非 JSON/.test(String(statusText || ''));
+    var kind = html ? '上游返回了 HTML 网页而非 API JSON 数据（常见于填错后台网页地址、网关 502 页面或触发 Cloudflare 质询盾）' :
+      invalidJson ? '上游返回非 JSON 数据，无法解析（请检查 API 路径和网关响应）' : '';
+    var title = (status && (status >= 400 || !kind) ? 'HTTP ' + status + (titles[status] ? ' ' + titles[status] : '') : '') || kind || 'API 请求失败';
+    var err = new Error([title,kind !== title ? kind : '',advice,shortMsg || (!html && !invalidJson ? full || statusText : '')].filter(Boolean).join(' · '));
+    err.name = 'ApiError'; err.status = status || 0; err.codeLabel = title;
+    err.body = [advice,url ? '请求：' + diagnosticUrl(url) : '',pretty || statusText].filter(Boolean).join('\n');
+    return err;
+  }
+
+  function finishReason(data) {
+    var values = [data?.promptFeedback?.blockReason,data?.blockReason,data?.finishReason,data?.stop_reason,
+      data?.delta?.stop_reason,data?.message?.stop_reason,data?.choices?.[0]?.finish_reason,
+      data?.candidates?.[0]?.finishReason,data?.incomplete_details?.reason,data?.response?.incomplete_details?.reason];
+    return values.find(value => /^(content_filter|SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII|length|max_tokens|max_output_tokens)$/i.test(String(value || ''))) || values.find(Boolean) || '';
+  }
+
+  function makeEmptyError(reason, body) {
+    var detail = /^(content_filter|SAFETY|PROHIBITED_CONTENT|BLOCKLIST|SPII)$/i.test(reason) ? '触发上游安全审查拦截：' + reason :
+      /^(length|max_tokens|max_output_tokens)$/i.test(reason) ? '思考/推理耗尽 max_tokens，请调大最大回复 Token 数' :
+      'HTTP 200 但未输出文本，请检查预设预填/停用词或反代流式兼容性';
+    var err = new Error('API 返回空正文（' + detail + '）');
+    err.name = 'EmptyResponseError'; err.status = 200; err.codeLabel = 'API 返回空正文'; err.body = String(body || detail); err.finishReason = reason || '';
+    return err;
+  }
+
   function makeFormatError(scope, expected, raw) {
-    var body = String(raw == null ? '' : raw);
+    var body = String(raw ?? '');
+    if (!body.trim()) return makeEmptyError('', '');
     var tag = String(expected || '约定标签');
-    var err = new Error(
-      String(scope || 'API') + '：未返回可解析的 ' + tag,
-    );
-    err.name = 'FormatError';
-    err.status = 0;
-    err.codeLabel = '格式错误';
-    err.expected = tag;
-    err.body = body.trim() ? body : '（API 返回为空）';
+    var err = new Error(String(scope || 'API') + '：模型已返回文本，但未包含可解析的舞台标签（请检查预设格式要求或打开右上角酒馆面板查看原文）；期望：' + tag);
+    err.name = 'FormatError'; err.status = 0; err.codeLabel = '格式错误'; err.expected = tag; err.body = body;
     return err;
   }
 
@@ -794,7 +836,9 @@
   function normalizeConfig(cfg) {
     var src = cfg || {};
     var c = Object.assign({}, DEFAULTS, src);
-    /* 仅保留直连；旧版 reverse / cors / auto / proxyUrl 一律丢弃 */
+    c.proxyMode = c.proxyMode || 'direct';
+    if (!['direct', 'local', 'custom'].includes(c.proxyMode)) throw new TypeError('无效代理模式');
+    c.proxyUrl = String(c.proxyUrl ?? DEFAULTS.proxyUrl).trim();
     c.mode = 'direct';
     c.resolvedMode = 'direct';
     c.protocol = normalizeProtocol(c.protocol);
@@ -819,7 +863,6 @@
     c.id = String(src.id || c.id || '').trim() || newId();
     c.name = String(src.name != null ? src.name : c.name != null ? c.name : '新接口').trim() || '新接口';
     c.enabled = src.enabled !== false && c.enabled !== false;
-    delete c.proxyUrl;
     delete c.preferCorsProxy;
     delete c.profiles;
     delete c.activeProfileId;
@@ -1091,6 +1134,7 @@
   /** 流式 SSE data JSON → 增量文本 */
   function extractStreamDelta(data, protocol) {
     if (!data || typeof data !== 'object') return '';
+    if (protocol === 'openai-responses') return data.type === 'response.output_text.delta' ? String(data.delta || '') : '';
     if (protocol === 'claude') {
       if (data.type === 'content_block_delta' && data.delta && data.delta.text) {
         return String(data.delta.text);
@@ -1157,28 +1201,22 @@
     return ids;
   }
 
-  async function fetchText(url, init) {
-    var res = await fetch(url, init);
-    var text = await res.text().catch(function () {
-      return '';
-    });
-    return { res: res, text: text };
+  async function fetchText(url, init, profile) {
+    var res = await fetchEndpoint(url, init, profile);
+    return { res: res, text: await res.text() };
   }
 
   async function tryUrls(urls, runOne) {
-    var errors = [];
+    var lastError;
     for (var i = 0; i < urls.length; i++) {
-      var url = urls[i];
-      try {
-        var out = await runOne(url);
-        if (out) return out;
-      } catch (e) {
-        errors.push(url.replace(/^https?:\/\//, '') + ' → ' + String((e && e.message) || e));
-        if (isAbortError(e)) throw e;
-        if (isDefinitiveUpstreamError(e)) break;
+      try { return await runOne(urls[i]); }
+      catch (error) {
+        lastError = error;
+        if (isAbortError(error) || isDefinitiveUpstreamError(error) || error.name === 'NetworkError' ||
+            error instanceof TypeError || error.name === 'EmptyResponseError' || (error.status >= 200 && error.status < 300)) throw error;
       }
     }
-    throw new Error(errors.join('\n') || '所有候选地址均失败');
+    throw lastError || new Error('所有候选地址均失败');
   }
 
   function buildTrialConfig(cfg, mode) {
@@ -1202,15 +1240,15 @@
         method: 'GET',
         headers: headers,
         signal: signal,
-      });
+      }, trial);
       if (!got.res.ok) {
-        throw makeApiError(got.res.status, got.text, got.res.statusText);
+        throw makeApiError(got.res.status, got.text, got.res.statusText, url);
       }
       var data;
       try {
-        data = JSON.parse(got.text || '{}');
+        data = JSON.parse(got.text);
       } catch (e) {
-        throw new Error('返回非 JSON');
+        throw makeApiError(got.res.status, got.text, '返回非 JSON', url);
       }
       var ids = parseModelIds(data);
       if (!ids.length) throw new Error('模型列表为空');
@@ -1378,7 +1416,7 @@
         var text = response ? extractAssistantText(response) || completedText : completedText;
         if (text) chunk(controller, { content: text });
       }
-      chunk(controller, {}, slots.length ? 'tool_calls' : 'stop');
+      chunk(controller, {}, slots.length ? 'tool_calls' : finishReason(response) || 'stop');
       controller.enqueue('data: [DONE]\n\n');
       finished = true;
     }
@@ -1436,7 +1474,7 @@
     var message = { role: 'assistant', content: extractAssistantText(data) };
     var calls = (data.output || []).filter(item => item.type === 'function_call').map(responsesCall);
     if (calls.length) message.tool_calls = calls;
-    return Response.json({ choices: [{ index: 0, message: message, finish_reason: calls.length ? 'tool_calls' : 'stop' }] }, { status: res.status });
+    return Response.json({ choices: [{ index: 0, message: message, finish_reason: calls.length ? 'tool_calls' : finishReason(data) || 'stop' }] }, { status: res.status });
   }
 
   async function bridgeResponse(res, protocol, stream) {
@@ -1453,7 +1491,7 @@
       var message = { role: 'assistant', content: extractAssistantText(data) };
       var calls = data.content.filter(b => b.type === 'tool_use').map(b => claudeCall(b, JSON.stringify(b.input)));
       if (calls.length) message.tool_calls = calls;
-      data = { choices: [{ index: 0, message }] };
+      data = { choices: [{ index: 0, message, finish_reason: finishReason(data) || 'stop' }] };
     }
     return Response.json(data, { status: res.status });
   }
@@ -1469,17 +1507,15 @@
       var postUrl = withGeminiKeyQuery(url, trial);
 
       async function postBody(payload) {
-        var res = await (nativeFetch || window.fetch).call(window, postUrl, {
+        var res = await fetchEndpoint(postUrl, {
           method: 'POST',
           headers: headers,
           body: JSON.stringify(payload),
           signal: opts.signal,
-        });
+        }, trial, nativeFetch);
         if (!res.ok) {
-          var errText = await res.text().catch(function () {
-            return '';
-          });
-          var apiErr = makeApiError(res.status, errText, res.statusText);
+          var errText = await res.text();
+          var apiErr = makeApiError(res.status, errText, res.statusText, url);
           if (
             isSamplingRejectedError(res.status, errText) &&
             (payload.temperature != null ||
@@ -1501,41 +1537,36 @@
           throw apiErr;
         }
 
-        if (nativeFetch) return bridgeResponse(res, protocol, trial.stream);
-        return { url: url, content: await readReply(res, trial, opts, protocol), trial: trial };
+        if (nativeFetch) {
+          if (/text\/html/i.test(res.headers.get('content-type') || '')) throw makeApiError(res.status, await res.text(), '返回非 JSON', url);
+          return bridgeResponse(res, protocol, trial.stream);
+        }
+        return { url: url, content: await readReply(res, trial, opts, protocol, url), trial: trial };
       }
 
       return postBody(body);
     });
   }
 
-  async function readReply(res, trial, opts, protocol) {
-    if (protocol === 'openai-responses' && res.ok) {
-      res = await bridgeResponsesResponse(res, trial.stream);
-      protocol = 'openai';
+  async function readReply(res, trial, opts, protocol, url) {
+    if (!res.ok) throw makeApiError(res.status, await res.text(), res.statusText, url);
+    var type = res.headers.get('content-type') || '';
+    if (trial.stream && !/application\/json|text\/html/i.test(type) && res.body && typeof res.body.getReader === 'function') {
+      var acc = await readChatStream(res, opts.onDelta, protocol);
+      if (opts.streamMetrics) Object.assign(opts.streamMetrics, {streamed: acc.chunkCount > 0, chunkCount: acc.chunkCount});
+      if (!acc.chunkCount && acc.raw.trim() && !/^\s*data:\s*\[DONE\]/.test(acc.raw)) throw makeApiError(res.status, acc.raw, '返回非 JSON', url);
+      if (!acc.content.trim()) throw makeEmptyError(acc.reason, acc.raw);
+      rejectIfUpstreamErrorContent(acc.content, res.status);
+      return acc.content;
     }
-    if (!res.ok) throw makeApiError(res.status, await res.text(), res.statusText);
-    if (trial.stream && !/application\/json/i.test(res.headers.get('content-type')) && res.body && typeof res.body.getReader === 'function') {
-      var content = await readChatStream(res, opts.onDelta, protocol);
-      if (!content) throw makeApiError(res.status, '', 'API 返回空内容');
-      rejectIfUpstreamErrorContent(content, res.status);
-      return content;
-    }
-
     var text = await res.text();
-    var data;
-    try {
-      data = JSON.parse(text || '{}');
-    } catch (e) {
-      throw makeApiError(res.status, text, '返回非 JSON');
-    }
-    if (data && data.error) {
-      var errMsg =
-        (typeof data.error === 'string' ? data.error : data.error.message || JSON.stringify(data.error)) || text;
-      throw makeApiError(res.status, errMsg, 'API error');
-    }
-    var full = extractAssistantText(data);
-    if (!full) throw makeApiError(res.status, text, 'API 返回空内容');
+    if (!text.trim()) throw makeEmptyError('', text);
+    var payload;
+    try { payload = JSON.parse(text); }
+    catch (error) { throw makeApiError(res.status, text, '返回非 JSON', url); }
+    if (payload?.error || payload?.status === 'failed') throw makeApiError(res.status, text, 'API error', url);
+    var full = extractAssistantText(payload);
+    if (!full.trim()) throw makeEmptyError(finishReason(payload), text);
     rejectIfUpstreamErrorContent(full, res.status);
     if (opts.onDelta) opts.onDelta(full);
     return full;
@@ -1554,26 +1585,24 @@
 
   function consumeSseLine(line, protocol, acc) {
     line = String(line || '').replace(/\r$/, '');
-    if (!line) return false;
-    if (line.indexOf('event:') === 0) {
-      return /message_stop/i.test(line.slice(6));
-    }
-    if (line.indexOf('data:') !== 0) return false;
+    if (!line.startsWith('data:')) return false;
     var payload = line.slice(5).trim();
     if (!payload) return false;
     if (payload === '[DONE]') return true;
-    try {
-      var json = JSON.parse(payload);
-      if (json && json.type === 'message_stop') return true;
-      var delta = extractStreamDelta(json, protocol);
-      if (delta) {
-        acc.content += delta;
-        if (acc.onDelta) acc.onDelta(acc.content, delta);
-      }
-    } catch (e) {
-      /* 忽略残缺 SSE 行 */
+    var json;
+    try { json = JSON.parse(payload); }
+    catch (error) { throw makeApiError(200, payload, '返回非 JSON'); }
+    acc.chunkCount++;
+    if (json?.error || json?.type === 'error' || json?.type === 'response.failed') throw makeApiError(200, JSON.stringify(json), 'API error');
+    var reason = finishReason(json);
+    if (reason) acc.reason = reason;
+    var delta = extractStreamDelta(json, protocol);
+    if (protocol === 'openai-responses' && !acc.content && /^response\.(completed|incomplete)$/.test(json.type)) delta = extractAssistantText(json.response);
+    if (delta) {
+      acc.content += delta;
+      if (acc.onDelta) acc.onDelta(acc.content, delta);
     }
-    return false;
+    return json.type === 'message_stop' || /^response\.(completed|incomplete)$/.test(json.type || '');
   }
 
   async function readChatStream(res, onDelta, protocol) {
@@ -1581,7 +1610,7 @@
     var reader = res.body.getReader();
     var decoder = new TextDecoder('utf-8');
     var buf = '';
-    var acc = { content: '', onDelta: onDelta };
+    var acc = { content: '', onDelta: onDelta, reason: '', chunkCount: 0, raw: '' };
     var idleTimer = null;
     var stopped = false;
 
@@ -1608,7 +1637,9 @@
       while (!stopped) {
         var chunk = await reader.read();
         if (!chunk || chunk.done) break;
-        buf += decoder.decode(chunk.value, { stream: true });
+        var decoded = decoder.decode(chunk.value, { stream: true });
+        if (acc.raw.length < 32768) acc.raw += decoded.slice(0, 32768 - acc.raw.length);
+        buf += decoded;
         var parts = buf.split('\n');
         buf = parts.pop() || '';
         var ended = false;
@@ -1635,7 +1666,7 @@
       } catch (e) {}
       if (buf) consumeSseLine(buf, protocol, acc);
     }
-    return acc.content;
+    return acc;
   }
 
   function persistSuccess(cfg, trial, patch) {
@@ -1832,6 +1863,17 @@
     });
   }
 
+  async function testStream(profileOverride) {
+    var cfg = assertConfig(normalizeConfig(profileOverride?.profileId ? resolveConfig(null, profileOverride.profileId) : profileOverride || loadConfig()));
+    var trial = Object.assign({}, cfg, { stream: true, maxTokens: 16, reasoningEffort: 'minimal' });
+    var metrics = { streamed: false, chunkCount: 0 };
+    var started = Date.now();
+    var signal = AbortSignal.timeout(30000);
+    var hit = await chatOnce(trial, { messages: [{ role: 'user', content: 'Reply only OK.' }], signal, streamMetrics: metrics });
+    return { ok: metrics.streamed && metrics.chunkCount > 0, streamed: metrics.streamed, chunkCount: metrics.chunkCount,
+      sampleText: hit.content.slice(0, 120), latencyMs: Date.now() - started, proxyMode: cfg.proxyMode, protocol: cfg.protocol };
+  }
+
   window.天青_api = {
     DEFAULTS: DEFAULTS,
     ROUTE_KEYS: ROUTE_KEYS,
@@ -1853,6 +1895,10 @@
     chat: chat,
     listModels: listModels,
     testMessage: testMessage,
+    testStream: testStream,
+    wrapEndpointProxy: wrapEndpointProxy,
+    makeNetworkError: makeNetworkError,
+    makeEmptyError: makeEmptyError,
     modeProbeOrder: modeProbeOrder,
     isDefinitiveUpstreamError: isDefinitiveUpstreamError,
     isAbortError: isAbortError,

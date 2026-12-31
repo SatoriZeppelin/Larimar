@@ -209,7 +209,6 @@
       '<div class="tq-phone__screen" style="--phone-wallpaper:url(\'' +
       WALLPAPER +
       '\')">' +
-      '<div class="tq-phone__island" aria-hidden="true"></div>' +
       '<div class="tq-phone__status">' +
       '<span class="tq-phone__status-time" id="tq-phone-status-time">--:--</span>' +
       '<span class="tq-phone__status-icons">' +

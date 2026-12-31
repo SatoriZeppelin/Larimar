@@ -1496,6 +1496,7 @@
     decayTrendsForMainLine: decayTrendsForMainLine,
     decayTrendsForTwitterRefresh: decayTrendsForTwitterRefresh,
     trimToMainMsgIndex: trimToMainMsgIndex,
+    getTimelineEpoch: () => applyEpoch,
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,
     getUnreadCount: getUnreadCount,
     refreshBadges: refreshBadges,

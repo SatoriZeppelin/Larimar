@@ -8285,18 +8285,6 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
     var(--phone-layout-wallpaper, #1a2a3a) center / cover no-repeat;
 }
 
-#settings-panel .phone-layout-preview__island {
-  position: absolute;
-  top: 5%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3;
-  width: 22%;
-  height: 3.8%;
-  border-radius: 999px;
-  background: #000;
-}
-
 #settings-panel .phone-layout-preview__status {
   position: absolute;
   top: 0;

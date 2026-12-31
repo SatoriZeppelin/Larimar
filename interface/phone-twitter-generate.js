@@ -472,6 +472,7 @@
     }
 
     var bindIndex = getBindIndex();
+    var generationEpoch = window.天青_phone_twitter.getTimelineEpoch();
 
     if (window.天青_tokens && window.天青_tokens.ensureReady) {
       try {
@@ -499,14 +500,19 @@
       var messages =
         window.天青_prompt_builder.buildTwitterHookChatMessages
           ? window.天青_prompt_builder.buildTwitterHookChatMessages({ twitterPrompt: filled })
-          : window.天青_prompt_builder.buildLineHookChatMessages({ linePrompt: filled });
+          : window.天青_prompt_builder.buildLineHookChatMessages({ linePrompt: filled, channel: 'twitter' });
       console.info(
         '[Twitter] ' + (secondary ? '二级' : '') + '钩子调用 LLM · messages=',
         messages.length,
         '· hook=',
         String(hookText).slice(0, 80),
       );
+      if (generationEpoch !== window.天青_phone_twitter.getTimelineEpoch()) return { discarded: true };
       var raw = await window.天青_api.chat({ messages: messages, route: 'twitter' });
+      if (generationEpoch !== window.天青_phone_twitter.getTimelineEpoch() || !bindIndexStillValid(bindIndex)) {
+        result = { raw: raw, tweets: [], trends: [], discarded: true };
+        return result;
+      }
       if (window.天青_regex && window.天青_regex.applyAiOutput) {
         raw = window.天青_regex.applyAiOutput(raw);
       }
@@ -521,7 +527,7 @@
         'tweets=' + tweets.length + ' trends=' + trends.length,
         parsed,
       );
-      if (!bindIndexStillValid(bindIndex)) {
+      if (generationEpoch !== window.天青_phone_twitter.getTimelineEpoch() || !bindIndexStillValid(bindIndex)) {
         console.info('[Twitter] 钩子：主线已回退，丢弃本轮结果');
         result = { raw: hookRaw, tweets: [], trends: [], discarded: true };
         return result;

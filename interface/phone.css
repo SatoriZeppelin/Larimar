@@ -140,19 +140,6 @@
   isolation: isolate;
 }
 
-.tq-phone__island {
-  position: absolute;
-  top: 11px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 30;
-  width: 126px;
-  height: 37px;
-  border-radius: 20px;
-  background: #000;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04);
-}
-
 .tq-phone__status {
   position: absolute;
   top: 0;

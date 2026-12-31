@@ -1526,6 +1526,8 @@
       }
       return { role: m.role, content: content };
     });
+    const rule = visibilityRule('line', opts.chatId);
+    if (rule) result.unshift({ role: 'system', content: rule });
     return window.天青_memory.inject(result, 'line', opts);
   }
 
@@ -1537,6 +1539,16 @@
    * - 系统设置 · 手机 App 提示词（本轮 user，含钩子与游戏时间）
    * @param {{ linePrompt: string, chatId?: string }} opts
    */
+  function visibilityRule(route, chatId) {
+    if (route === 'twitter' || route === 'twitch') {
+      return '【公开/私密信息可见性铁律】\n路人网友、粉丝及未在场角色仅知晓公开推文、公开直播画面以及已公开的艺能活动。不允许公开评论、弹幕或外人推文提及制作人与天青私下独处的对话、LINE 私聊内容或其他未公开的私事。钩子仅用于指导公开事件，不代表其中私密信息已公开。即使天青本人发推或直播，也只允许自然日常分享或只有制作人能理解的隐晦暗语，绝不直白泄露任何私密对话。';
+    }
+    if (route === 'line' && chatId && chatId !== 'tianqing') {
+      return '【公开/私密信息可见性铁律】\n当前联系人只知道与制作人自己的私聊及公开动态，绝不知晓制作人与天青私下独处的对话、其他联系人私聊或未公开的私事。';
+    }
+    return '';
+  }
+
   function buildLineHookChatMessages(opts) {
     opts = opts || {};
     var preset = resolveActivePreset();
@@ -1642,8 +1654,11 @@
       }
       return { role: m.role, content: content };
     });
-    return window.天青_memory.inject(result, opts.channel || 'line', {
-      chatId: opts.chatId, targetIndex: messages.indexOf(hookUser),
+    const route = opts.channel || 'line';
+    const rule = visibilityRule(route, opts.chatId);
+    if (rule) result.unshift({ role: 'system', content: rule });
+    return window.天青_memory.inject(result, route, {
+      chatId: opts.chatId, targetIndex: messages.indexOf(hookUser) + (rule ? 1 : 0),
     });
   }
 

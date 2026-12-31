@@ -393,7 +393,7 @@
       return talk ? head + '\n' + talk : head;
     }
     if (m.type === 'sticker') {
-      body = String(m.sticker || '').trim();
+      body = '[表情包:' + String(m.sticker || '').trim() + ']';
     } else if (m.type === 'photo') {
       var pDesc = String(m.photoPrompt || m.text || '')
         .replace(/\s+/g, ' ')
@@ -1238,6 +1238,7 @@
 
   /** 重置为开局默认聊天（列表 + 天青两条默认消息） */
   function resetToInitial() {
+    inboundEpoch += 1;
     cancelPendingReply();
     saveStore(JSON.parse(JSON.stringify(defaultStore())));
     activeChatId = '';
@@ -1573,6 +1574,7 @@
     pushInboundMessage: pushInboundMessage,
     deleteByHook: deleteByHook,
     trimToMainMsgIndex: trimToMainMsgIndex,
+    getTimelineEpoch: () => inboundEpoch,
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,
     /** 私聊 · 填充 {{line_recent_message}}（最近 20 条，双方） */
     buildLineRecentMessage: buildLineRecentMessage,

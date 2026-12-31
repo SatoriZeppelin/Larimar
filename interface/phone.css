@@ -545,8 +545,11 @@
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .tq-phone {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
     padding: 0;
     align-items: stretch;
   }
@@ -588,5 +591,17 @@
 
   .tq-phone__screen {
     border-radius: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .tq-phone__status {
+    height: calc(54px + env(safe-area-inset-top, 0px));
+    padding-right: max(28px, env(safe-area-inset-right, 0px));
+    padding-left: max(28px, env(safe-area-inset-left, 0px));
+  }
+
+  .tq-phone__home-bar {
+    bottom: max(8px, env(safe-area-inset-bottom, 0px));
   }
 }

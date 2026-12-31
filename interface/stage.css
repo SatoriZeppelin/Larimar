@@ -9528,3 +9528,252 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
 @media (prefers-reduced-motion: reduce) {
   #title-screen .title-bgm-pill * { animation:none !important; }
 }
+
+#title-screen .title-bgm-pill {
+  top: max(16px, calc(env(safe-area-inset-top, 0px) + 10px));
+  left: max(16px, calc(env(safe-area-inset-left, 0px) + 12px));
+  min-height: 40px;
+  background: linear-gradient(145deg, rgba(45, 111, 144, .48), rgba(31, 43, 85, .74));
+  border: 1px solid rgba(197, 242, 255, .45);
+  box-shadow: inset 0 1px 0 rgba(225, 250, 255, .3), 0 4px 18px rgba(2, 21, 42, .28);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+#title-screen .title-bgm-pill[data-state="playing"] {
+  box-shadow: inset 0 1px 0 rgba(225, 250, 255, .4), 0 0 18px rgba(117, 235, 255, .36);
+}
+
+@media (max-width: 768px) {
+  :root {
+    --stage-inset: 0px;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  #stage {
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+    --gal-tb-row: 36px;
+    --gal-tb-gap: 4px;
+    --gal-tb-strip: calc(var(--gal-tb-row) * 2 + 8px + max(8px, env(safe-area-inset-bottom, 0px)));
+  }
+
+  #title-screen,
+  #title-screen::before,
+  #title-screen::after,
+  #title-screen .title-screen-frame,
+  #title-screen .title-screen-frame::before,
+  #title-screen .title-screen-frame::after {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  #title-screen .title-screen-frame {
+    display: none;
+  }
+
+  #title-screen .title-screen-rail {
+    --title-name-size: clamp(32px, 9vw, 48px);
+    width: min(96vw, 480px);
+    max-width: 100%;
+    padding: max(78px, calc(env(safe-area-inset-top, 0px) + 64px))
+      max(24px, calc(env(safe-area-inset-right, 0px) + 16px))
+      max(28px, calc(env(safe-area-inset-bottom, 0px) + 16px)) 18px;
+    background: linear-gradient(270deg, rgba(10, 22, 40, .9) 0%, rgba(10, 22, 40, .72) 48%, rgba(10, 22, 40, .08) 100%);
+  }
+
+  #title-screen .title-screen-menu {
+    gap: clamp(8px, 1.6vh, 16px);
+    margin-top: 24px;
+  }
+
+  #title-screen .title-menu-btn {
+    min-height: 44px;
+    padding: 6px 0;
+    font-size: clamp(19px, 5.6vw, 28px);
+    letter-spacing: .08em;
+  }
+
+  #stage .stage-status-row {
+    top: max(12px, calc(env(safe-area-inset-top, 0px) + 8px));
+    left: max(12px, env(safe-area-inset-left, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
+  }
+
+  #stage .stage-tavern-mark {
+    flex-basis: 30px;
+    width: 30px;
+    height: 30px;
+    opacity: .48;
+    border-radius: 9px;
+  }
+
+  #stage #dialogue {
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--gal-tb-strip) + 8px);
+    height: auto;
+    min-height: 148px;
+    max-height: 27dvh;
+    overflow-y: auto;
+    border-radius: 16px;
+    border: 1px solid rgba(165, 216, 255, .18);
+    border-top-color: rgba(224, 248, 255, .46);
+    background: linear-gradient(180deg, rgba(12, 20, 34, .66) 0%, rgba(9, 15, 27, .84) 100%);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    padding: 34px 12px 12px;
+  }
+
+  html.tq-dlg-dynamic-height #stage #dialogue {
+    height: auto;
+    padding-bottom: 12px;
+  }
+
+  html.tq-dlg-dynamic-height #stage #dialogue.is-dynamic-capped {
+    height: auto;
+    max-height: 27dvh;
+  }
+
+  #stage #dialogue #dlg-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  #stage #dialogue #speaker {
+    position: absolute;
+    top: -27px;
+    left: 0;
+    max-width: 34%;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  #stage #dialogue #tq-swipe-bar {
+    top: 2px;
+    right: 8px;
+    max-width: 62%;
+  }
+
+  #stage #dialogue #tq-swipe-bar .tq-sp-pill {
+    max-width: 100%;
+  }
+
+  #stage #dialogue #text,
+  html.tq-dlg-dynamic-height #stage #dialogue:not(.is-dynamic-capped) #text {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    font-size: 15px;
+    line-height: 1.68;
+  }
+
+  #stage #gal-toolbar-dock {
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+    bottom: 0;
+    width: auto;
+    max-width: none;
+    min-height: var(--gal-tb-strip);
+  }
+
+  #stage #gal-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+    gap: 3px 0;
+    padding: 4px 8px max(8px, env(safe-area-inset-bottom, 0px));
+    border-radius: 14px 14px 0 0;
+    border: 1px solid rgba(195, 237, 255, .24);
+    background: linear-gradient(160deg, rgba(29, 52, 71, .74), rgba(17, 26, 43, .86));
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+
+  #stage #gal-toolbar .gal-tb-nav,
+  #stage #gal-toolbar .gal-tb-meta {
+    display: flex;
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: var(--gal-tb-row);
+    gap: var(--gal-tb-gap);
+  }
+
+  #stage #gal-toolbar .gal-tb-nav {
+    order: 1;
+    justify-content: space-between;
+  }
+
+  #stage #gal-toolbar .gal-tb-meta {
+    order: 2;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  #stage #gal-toolbar .gal-tb-btn {
+    min-height: var(--gal-tb-row);
+    height: var(--gal-tb-row);
+    min-width: 30px;
+    border-radius: 8px;
+  }
+
+  #stage #gal-toolbar .gal-tb-nav .gal-tb-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+
+  #stage #gal-toolbar .gal-tb-btn.gal-tb-text {
+    min-width: 36px;
+    font-size: 10.5px;
+    padding: 0 2px;
+  }
+
+  #stage #choices {
+    justify-content: safe center;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: max(18px, calc(env(safe-area-inset-top, 0px) + 12px))
+      max(12px, env(safe-area-inset-right, 0px))
+      max(18px, calc(env(safe-area-inset-bottom, 0px) + 12px))
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  #stage #choices > * {
+    flex-shrink: 0;
+  }
+
+  #stage #choices .choices-manual__input {
+    font-size: 16px;
+  }
+
+  #gal-phone-fab:not(.is-free):not(.is-dragging):not(.is-snapping) {
+    right: max(12px, env(safe-area-inset-right, 0px));
+    top: min(50%, calc(100% - var(--gal-tb-strip) - 27dvh - 48px));
+  }
+
+  #gal-phone-fab .gal-phone-fab__glass {
+    border: 1px solid rgba(189, 242, 255, .58);
+    box-shadow: inset 0 1px 0 rgba(238, 253, 255, .46), 0 0 0 3px rgba(120, 213, 240, .14), 0 6px 18px rgba(10, 25, 46, .3);
+  }
+}

@@ -1,19 +1,46 @@
-# Larimar · SummerNight Plus
+# Larimar · SummerNight
 
-独立运行的天青 Galgame 网页：填入 API、导入预设/世界书后即可游玩。
+> 在夏夜与天青（Larimar）相遇，让故事在每一次选择与手机消息间慢慢展开。
 
-## 目录概览
+由大语言模型驱动的沉浸式 Galgame 网页与拟真手机社交引擎，无需构建即可独立运行。填入 API、导入预设与世界书，开启属于你的故事。
 
+[![Code License - PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/Code_License-PolyForm_Noncommercial_1.0.0-3B82A0?style=flat-square)](./LICENSE)
+[![Asset License - CC BY-NC-ND 4.0](https://img.shields.io/badge/Asset_License-CC_BY--NC--ND_4.0-527D9C?style=flat-square)](https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh-hans)
+[![Stack - Vanilla JS · Zero Build](https://img.shields.io/badge/Stack-Vanilla_JS_%C2%B7_Zero_Build-4B91B0?style=flat-square)](#快速开始)
+[![Compatibility - TavernHelper 4.x](https://img.shields.io/badge/Compatibility-TavernHelper_4.x-786EAC?style=flat-square)](#核心特性)
+[![Assets - Hugging Face Cache](https://img.shields.io/badge/Assets-Hugging_Face_Cache-D5A45C?style=flat-square)](#核心特性)
+
+## 核心特性
+
+- **沉浸式舞台与并发重 Roll**：多图层立绘、CG 与 BGM 演出，由好感和心理状态实时驱动；支持 1×–6× 并发候选、流式生成中自由切换（Swipe While Generating）及独立变量快照回溯。
+- **拟真手机社交与记忆隔离**：内置 LINE 私聊（天青语义 GIF 表情包、发图）、Twitter 广场、Twitch 直播与事务所日程；区分公开、私密记忆的可见范围，并在剧情回退时清理失效状态。
+- **酒馆助手（TavernHelper）生态兼容**：支持酒馆预设正则、宏替换、MVU 变量联动与独立前端渲染沙盒面板。
+- **多协议 API、独立代理与流式诊断**：兼容 OpenAI Chat Completions、OpenAI Responses（`/v1/responses`）、Claude 和 Gemini（`v1beta`）；按端点独立配置直连、本地 `8787` 代理或自定义反代，一键验证流式输出，区分空正文拦截、HTTP 405 路径错误及 CORS 跨域等异常。
+- **响应式布局与本地预缓存**：支持桌面宽屏舞台与手机竖屏适配、移动端系统分享及长按存图；首次进入预缓存 Hugging Face 媒体资源至浏览器本地 `CacheStorage`。
+
+## 快速开始
+
+1. **启动静态前端**：在项目根目录执行 `python -m http.server 8000`（或使用任意静态服务器），浏览器打开 [http://127.0.0.1:8000](http://127.0.0.1:8000)。
+2. **启动本地跨域代理（可选）**：进入 `proxy/`，依次执行 `npm install` 和 `node server.js`，默认监听 `http://127.0.0.1:8787`，供不支持浏览器直连 CORS 的端点选用。
+3. **配置 API 并开始**：在游戏工具栏或首页进入「设置 → API」，填入文本 API（可选配置生图 API）的 Key 与端点，点击「验证流式输出」，导入需要的预设和世界书后开始游玩。
+
+## 目录结构
+
+```text
+Larimar/
+├── index.html       # 网页入口
+├── backend/         # API、剧情解析、角色状态、预设、世界书、记忆、存档
+├── interface/       # 标题、舞台、设置、虚拟手机及图片查看器
+├── resource/        # 角色头像、立绘索引、背景/CG、表情包、默认世界书与变量
+├── proxy/           # 可选的本地 CORS 中转（server.js）
+└── preset/          # 预设使用说明
 ```
-├── index.html       # 入口
-├── backend/         # 解析、API、预设、存档
-├── interface/       # 舞台、设置、标题界面
-├── resource/        # 立绘 / 背景 / CG 等资源表
-├── proxy/           # 可选：本地 CORS 中转（server.js）
-└── preset/          # 预设说明
-```
 
-## TodoList
+角色资源与世界观配置目前分别由 `resource/` 和 `backend/` 管理，仓库尚无独立的 `character/`、`world/` 目录。
+
+## 开发路线与进度
+
+**31 / 35 项已完成，4 项待开发。**
 
 - [x] 手机适配（预设 + 世界书）
 - [x] 「正在生成」提示（本体）
@@ -37,7 +64,7 @@
 - [x] 提示词页更新为世界书-条目格式
 - [x] LINE 私聊通话「连接」按钮：接入提示词钩子（`onCallConnect`）
 - [ ] 傻瓜式添加角色和图片（包括手机部分）
-- [ ] 手机端支持
+- [x] 手机端支持
 - [x] 生图通道：Banana/GPT 与 NovelAI，支持 NovelAI 采样参数配置
 - [x] 动态 CG、LINE 和 Twitter 异步配图，支持分场景开关
 - [x] 本地图库：IndexedDB 缓存、自动收录、多选删除
@@ -51,7 +78,7 @@
 - [x] 直播配图评估：封面、背景或关键画面，回放复用及单场生图上限
 - [ ] 多人群聊
 
-## 版权与开源协议
+## 创作分工与版权协议
 
 Copyright (c) 2026 SatoriZeppelin & liuguangyunxia
 

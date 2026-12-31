@@ -1,7 +1,7 @@
 /** 制作人通行证配置。 */
 window.天青_communityConfig = {
   enabled: true,
-  autoShowOnce: true, // 首次进入标题页自动展示，关闭后仅从菜单打开
+  autoShowOnce: true, // 桌面首次进入标题页自动展示
   badgeText: 'PRODUCER PASS',
   serialNo: 'NO. 0721 · LARIMAR STUDIO',
   groupName: 'kikukiku的食人国度',
@@ -28,6 +28,21 @@ window.天青_communityConfig = {
   const entry = document.getElementById('btn-title-community');
   const title = document.getElementById('title-screen');
   const loader = document.getElementById('boot-loader');
+  const narrow = window.matchMedia('(max-width: 640px)');
+  const menu = entry.parentNode;
+  const nextEntry = entry.nextSibling;
+  const desktopLabel = entry.textContent;
+  function layoutEntry() {
+    if (narrow.matches) {
+      title.append(entry);
+      entry.textContent = '制作人通行证';
+    } else {
+      menu.insertBefore(entry, nextEntry);
+      entry.textContent = desktopLabel;
+    }
+  }
+  narrow.addEventListener('change', layoutEntry);
+  layoutEntry();
   const { groupNumber, joinUrl, qrImageUrl, mascots } = config;
   if (typeof groupNumber !== 'string' || !/^\d+$/.test(groupNumber)) {
     throw new TypeError('通行证 groupNumber 必须是纯数字字符串');
@@ -202,7 +217,7 @@ window.天青_communityConfig = {
 
   function openPass() {
     if (!loader.hidden || !title.classList.contains('open') || dialog.open) return;
-    entry.classList.remove('is-new');
+    entry.classList.remove('is-new', 'tq-pass-trigger--unread');
     showMascot(0);
     resetCopy();
     refreshQr?.();
@@ -223,13 +238,13 @@ window.天青_communityConfig = {
   entry.onclick = openPass;
   entry.hidden = false;
   if (!localStorage.getItem(seenKey)) {
-    entry.classList.add('is-new');
-    if (config.autoShowOnce) {
+    entry.classList.add('is-new', 'tq-pass-trigger--unread');
+    if (config.autoShowOnce && !narrow.matches) {
       // 启动预加载结束后，标题先显示，遮罩还会淡出 420ms。
       const ready = new MutationObserver(() => {
         if (!loader.hidden || !title.classList.contains('open')) return;
         ready.disconnect();
-        openPass();
+        if (!narrow.matches) openPass();
       });
       ready.observe(loader, { attributeFilter: ['hidden'] });
       ready.observe(title, { attributeFilter: ['class'] });

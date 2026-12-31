@@ -60,7 +60,6 @@
   function screenHtml(layout) {
     return (
       '<span class="phone-layout-preview__screen">' +
-      '<span class="phone-layout-preview__island" aria-hidden="true"></span>' +
       '<span class="phone-layout-preview__status">' +
       '<span class="phone-layout-preview__status-time">16:00</span>' +
       '<span class="phone-layout-preview__status-icons" aria-hidden="true">' +

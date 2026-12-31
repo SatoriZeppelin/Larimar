@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>SummerNight Plus</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -10,14 +10,16 @@
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=ZCOOL+QingKe+HuangYou&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="interface/stage.css?v=20260911a" />
+    <link rel="stylesheet" href="interface/stage.css?v=20261231dock2" />
+    <link rel="stylesheet" href="interface/community-pass.css?v=20261231mobile" />
     <link rel="stylesheet" href="interface/image-viewer.css?v=20260911a" />
-    <link rel="stylesheet" href="interface/phone.css?v=20260720j" />
+    <link rel="stylesheet" href="interface/phone.css?v=20261231mobile" />
     <link rel="stylesheet" href="interface/phone-line.css?v=20260909a" />
     <link rel="stylesheet" href="interface/phone-twitter.css?v=20260903d" />
     <link rel="stylesheet" href="interface/phone-twitch.css?v=20260911b" />
     <link rel="stylesheet" href="interface/phone-compose.css" />
     <link rel="stylesheet" href="interface/phone-agency.css?v=20260903b" />
+      <link rel="stylesheet" href="interface/swipe-parallel.css?v=20261231mobile" />
   </head>
   <body>
     <div id="boot-loader" aria-live="polite" aria-busy="true">
@@ -43,6 +45,11 @@
         preload="auto"
       ></video>
       <div class="title-screen-frame" aria-hidden="true"></div>
+      <audio id="title-bgm" src="https://huggingface.co/liuguangyuxia/Larimar/resolve/main/system/title-bgm.mp3" preload="none" loop></audio>
+      <button id="btn-title-bgm" class="title-bgm-pill" type="button" aria-label="开启首页音乐" aria-pressed="false" data-state="waiting">
+        <span class="title-bgm-note" aria-hidden="true">♪</span><span>BGM</span>
+        <span class="title-bgm-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
       <div class="title-screen-rail">
         <div class="title-screen-brand">
           <p class="title-screen-name">SummerNight Plus</p>
@@ -54,6 +61,7 @@
           </button>
           <button type="button" class="title-menu-btn" data-title-act="saves">存档界面</button>
           <button type="button" class="title-menu-btn" data-title-act="settings">设置界面</button>
+          <button type="button" class="title-menu-btn" id="btn-title-community" aria-haspopup="dialog" hidden>交流群</button>
         </nav>
       </div>
     </div>
@@ -156,8 +164,14 @@
           <span class="gal-gen-spinner" aria-hidden="true"></span>
           <span class="gal-gen-label">正在生成正文</span>
         </div>
+        <button type="button" id="btn-gal-tavern" class="stage-tavern-mark" title="酒馆面板（原始输出 / HTML卡片）" aria-label="酒馆面板（原始输出 / HTML卡片）" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 5l-4 14"/>
+          </svg>
+        </button>
       </div>
       <div id="dialogue">
+        <div id="tq-swipe-bar" aria-label="候选回复控制"></div>
         <div id="dlg-body">
           <div id="speaker">天青</div>
           <div id="text"></div>
@@ -1034,6 +1048,7 @@
               <button type="button" class="settings-subtab" data-sub="regex">
                 <span class="sub-label">正则</span>
               </button>
+              <button type="button" class="settings-subtab" data-sub="tavern-helper">酒馆助手</button>
               <button type="button" class="settings-subtab" data-sub="prompt">
                 <span class="sub-label">提示词</span>
               </button>
@@ -1294,6 +1309,7 @@
                   </div>
                 </section>
               </div>
+              <div class="settings-subpane" data-subpane="tavern-helper" id="settings-pane-tavern-helper"></div>
               <div class="settings-subpane" data-subpane="prompt">
                 <section class="settings-l3 settings-prompt">
                   <div class="char-pane-head prompt-pane-head">
@@ -1758,12 +1774,12 @@
     <script src="resource/avatars.js"></script>
     <script src="resource/backgrounds.js"></script>
     <script src="resource/cg.js"></script>
-    <script src="resource/stickers.js"></script>
+    <script src="resource/stickers.js?v=20261230a"></script>
     <script src="resource/sticker-groups.js"></script>
     <script src="resource/tags.js"></script>
     <script src="resource/keys.js"></script>
     <script src="resource/svg.js"></script>
-    <script src="resource/system.js"></script>
+    <script src="resource/system.js?v=20261231hfmedia"></script>
     <script src="resource/opening.js?v=20260903a"></script>
     <script src="resource/default-worldbook-tianqing.js?v=20260904a"></script>
     <script src="resource/default-prompt-worldbook.js?v=20260911a"></script>
@@ -1772,7 +1788,6 @@
     <script src="backend/parse.js?v=20260910a"></script>
     <script src="backend/state.js"></script>
     <script src="backend/persona.js"></script>
-    <script src="backend/api.js?v=20260911a"></script>
     <script src="backend/image-store.js?v=20260910m"></script>
     <script src="backend/t2i.js?v=20260911c"></script>
     <script src="interface/image-viewer.js?v=20260911a"></script>
@@ -1783,13 +1798,16 @@
     <script src="backend/prompt-builder.js?v=20260912b"></script>
     <script src="backend/regex.js"></script>
     <script src="backend/save.js?v=20260912a"></script>
+    <script src="backend/tavern-macros.js"></script>
+    <script src="backend/tavern-helper.js"></script>
+    <script src="backend/api.js?v=20260911a"></script>
     <script src="backend/chat.js?v=20260912a"></script>
     <script src="backend/hooks.js?v=20260911c"></script>
 
-    <script src="interface/stage.js?v=20260910p"></script>
+    <script src="interface/stage.js?v=20261231dock2"></script>
     <script src="interface/phone-apps.js?v=20260904b"></script>
     <script src="interface/phone-line-room-tools.js?v=20260909b"></script>
-    <script src="interface/phone-line.js?v=20260912a"></script>
+    <script src="interface/phone-line.js?v=20261230a"></script>
     <script src="interface/phone-line-generate.js?v=20260912a"></script>
     <script src="interface/phone-twitter.js?v=20260912a"></script>
     <script src="interface/phone-twitter-generate.js?v=20260912b"></script>
@@ -1799,13 +1817,15 @@
     <script src="interface/phone-layout-preview.js"></script>
     <script src="interface/phone.js?v=20260902a"></script>
     <script src="interface/phone-fab.js?v=20260724h"></script>
-    <script src="interface/toolbar.js"></script>
+    <script src="interface/toolbar.js?v=20261231dock2"></script>
     <script src="interface/opening-select.js?v=20260910c"></script>
-    <script src="interface/title.js?v=20260910a"></script>
-    <script src="interface/asset-preload.js?v=20260809g"></script>
+    <script src="interface/title.js?v=20261231hfmedia"></script>
+    <script src="interface/asset-preload.js?v=20261231hfmedia"></script>
+    <script src="interface/community-pass.js?v=20261231mobile"></script>
     <script src="interface/settings-api.js?v=20260912d"></script>
     <script src="interface/settings-preset.js"></script>
     <script src="interface/settings-regex.js"></script>
+    <script src="interface/settings-tavern-helper.js?v=20261231tavern"></script>
     <script src="interface/settings-prompt.js?v=20260911b"></script>
     <script src="interface/settings-variable.js?v=20260903a"></script>
     <script src="backend/variable-commands.js?v=20260902g"></script>
@@ -1816,6 +1836,7 @@
     <script src="interface/settings-opening.js?v=20260826f"></script>
     <script src="interface/settings-character.js"></script>
     <script src="interface/settings.js?v=20260912d"></script>
-    <script src="interface/app.js?v=20260910a"></script>
+    <script src="interface/swipe-parallel.js?v=20261231a"></script>
+    <script src="interface/app.js?v=20261231a"></script>
   </body>
 </html>

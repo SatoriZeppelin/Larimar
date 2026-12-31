@@ -72,6 +72,21 @@
     return String((script && script.findRegex) || '').replace(/\s+/g, ' ').trim();
   }
 
+  function showScope(row, script) {
+    row.querySelectorAll('.regex-scope').forEach(el => el.remove());
+    function badge(label) {
+      const el = document.createElement('span');
+      el.className = 'regex-place regex-scope';
+      el.textContent = label;
+      row.append(el);
+    }
+    if (script.promptOnly) badge('Prompt');
+    if (script.markdownOnly) badge('美化');
+    if (script.minDepth != null || script.maxDepth != null) {
+      badge('深度 ' + (script.minDepth ?? 0) + '..' + (script.maxDepth ?? '∞'));
+    }
+  }
+
   function writeFromBody(card) {
     if (!card) return false;
     var p = working();
@@ -105,18 +120,29 @@
         changed = true;
       }
     }
-    if (trimInput) {
+    if (trimInput && trimInput.value !== (script.trimStrings || []).join('\n').replace(/\r\n?/g, '\n')) {
       var nextTrim = String(trimInput.value || '')
         .split(/\r?\n/)
-        .map(function (x) {
-          return x.trim();
-        })
         .filter(Boolean);
       if (JSON.stringify(nextTrim) !== JSON.stringify(script.trimStrings || [])) {
         script.trimStrings = nextTrim;
         changed = true;
       }
     }
+
+    card.querySelectorAll('[data-scope]').forEach(function (input) {
+      const key = input.dataset.scope;
+      if (!input.checkValidity()) {
+        input.reportValidity();
+        return;
+      }
+      const value = input.type === 'checkbox' ? input.checked :
+        input.value === '' ? null : input.valueAsNumber;
+      if (script[key] !== value) {
+        script[key] = value;
+        changed = true;
+      }
+    });
 
     var places = [];
     card.querySelectorAll('[data-place]').forEach(function (box) {
@@ -144,6 +170,7 @@
       preview.title = pv;
     }
     if (badge) badge.textContent = placementSummary(script);
+    showScope(card.querySelector('.regex-card-title-row'), script);
     return true;
   }
 
@@ -153,10 +180,16 @@
 
   function flushOpen() {
     var list = $('regex-list');
-    if (!list) return;
+    if (!list) return true;
+    const invalid = list.querySelector('.is-open [data-scope]:invalid');
+    if (invalid) {
+      invalid.reportValidity();
+      return false;
+    }
     list.querySelectorAll('.regex-card').forEach(function (card) {
-      if (card.querySelector('[data-field]') && writeFromBody(card)) markDirty();
+      if (card.classList.contains('is-open') && writeFromBody(card)) markDirty();
     });
+    return true;
   }
 
   function renderList() {
@@ -208,6 +241,7 @@
 
       titleRow.appendChild(title);
       titleRow.appendChild(badge);
+      showScope(titleRow, entry);
       main.appendChild(titleRow);
 
       var pv = previewText(entry);
@@ -288,6 +322,12 @@
         ' /><span>推理</span></label>' +
         '</div>' +
         '</div>' +
+        '<div class="regex-places">' +
+        '<label class="regex-place-opt"><input type="checkbox" data-scope="promptOnly">仅发送 Prompt</label>' +
+        '<label class="regex-place-opt"><input type="checkbox" data-scope="markdownOnly">仅显示美化</label>' +
+        '<label class="regex-place-opt">最小深度<input class="tq-input" type="number" min="0" data-scope="minDepth" placeholder="不限"></label>' +
+        '<label class="regex-place-opt">最大深度<input class="tq-input" type="number" min="0" data-scope="maxDepth" placeholder="不限"></label>' +
+        '</div>' +
         '<div class="preset-card-footer">' +
         '<button type="button" class="preset-delete-btn" data-act="delete">删除正则</button>' +
         '</div>';
@@ -301,6 +341,11 @@
       if (replaceInput) replaceInput.value = entry.replaceString || '';
       if (trimInput) trimInput.value = (entry.trimStrings || []).join('\n');
 
+      body.querySelectorAll('[data-scope]').forEach(function (input) {
+        const value = entry[input.dataset.scope];
+        if (input.type === 'checkbox') input.checked = !!value;
+        else input.value = value ?? '';
+      });
       li.appendChild(body);
       list.appendChild(li);
     });
@@ -369,7 +414,7 @@
     var script = findScript(p, row.dataset.id);
 
     if (act === 'expand') {
-      flushOpen();
+      if (!flushOpen()) return;
       expandedId = String(expandedId) === String(row.dataset.id) ? null : row.dataset.id;
       renderList();
       return;
@@ -397,7 +442,7 @@
     var card = e.target && e.target.closest ? e.target.closest('.regex-card') : null;
     if (!card) return;
     if (
-      e.target.getAttribute('data-field') ||
+      e.target.dataset.scope || e.target.getAttribute('data-field') ||
       e.target.getAttribute('data-place') != null
     ) {
       syncFromBody(card);

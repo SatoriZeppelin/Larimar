@@ -443,6 +443,7 @@
     }
 
     var bindIndex = getBindIndex();
+    var generationEpoch = window.天青_phone_line.getTimelineEpoch();
     var filled = fillLinePrompt(chat);
     if (!filled) {
       toast('LINE 提示词为空');
@@ -465,7 +466,7 @@
       var g = lineApiReadGame();
       var items = parseLineMessage(appParseRaw(raw), g.day);
       logPhoneAiReply('LINE', raw, 'items=' + items.length, items);
-      if (!bindIndexStillValid(bindIndex)) {
+      if (generationEpoch !== window.天青_phone_line.getTimelineEpoch() || !bindIndexStillValid(bindIndex)) {
         console.info('[LINE] 主线已回退，丢弃本轮结果');
         result = { raw: raw, items: [], discarded: true };
         return result;
@@ -549,6 +550,7 @@
     }
 
     var bindIndex = getBindIndex();
+    var generationEpoch = window.天青_phone_line.getTimelineEpoch();
 
     if (window.天青_tokens && window.天青_tokens.ensureReady) {
       try {
@@ -590,7 +592,7 @@
       var g = lineApiReadGame();
       var items = parseLineMessage(appParseRaw(raw), g.day);
       logPhoneAiReply(secondary ? 'LINE 二级钩子' : 'LINE 钩子', raw, 'items=' + items.length, items);
-      if (!bindIndexStillValid(bindIndex)) {
+      if (generationEpoch !== window.天青_phone_line.getTimelineEpoch() || !bindIndexStillValid(bindIndex)) {
         console.info('[LINE] 钩子：主线已回退，丢弃本轮结果');
         result = { raw: raw, items: [], discarded: true };
         return result;
@@ -719,6 +721,7 @@
     }
 
     var bindIndex = getBindIndex();
+    var generationEpoch = window.天青_phone_line.getTimelineEpoch();
     var filled = fillLinePrompt(chat, { appId: 'call', hook: hookText, secondary: secondary });
     if (!filled) {
       toast('LINE 通话提示词为空');
@@ -756,7 +759,7 @@
         result = { raw: '', items: [], cancelled: true };
         return result;
       }
-      if (bindIndex >= 0 && !bindIndexStillValid(bindIndex)) {
+      if (generationEpoch !== window.天青_phone_line.getTimelineEpoch() || (bindIndex >= 0 && !bindIndexStillValid(bindIndex))) {
         console.info('[LINE] 通话：主线已回退，丢弃本轮结果');
         result = { raw: raw, items: [], discarded: true };
         return result;

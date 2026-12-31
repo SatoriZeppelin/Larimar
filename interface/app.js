@@ -93,81 +93,12 @@
   }
 
   async function runGenerate(userText) {
-    if (busy) {
-      pendingChoice = userText || pendingChoice;
-      toast('正在收尾本轮…');
-      return;
-    }
-    pendingChoice = '';
-    setBusy(true);
-    var emitted = 0;
-    var choiceCb = function (c) {
-      runGenerate(c);
-    };
-    var apiCfg =
-      window.天青_api && window.天青_api.resolveConfig
-        ? window.天青_api.resolveConfig('main')
-        : window.天青_api && window.天青_api.loadConfig
-          ? window.天青_api.loadConfig()
-          : {};
-    var liveStage = !!(apiCfg.stream && apiCfg.streamDisplay !== false);
     try {
-      if (liveStage && window.天青_stage && window.天青_stage.beginStreamRound) {
-        window.天青_stage.beginStreamRound({ onChoice: choiceCb });
-      }
-      var result = await window.天青_chat.generate(userText, {
-        onDelta: liveStage
-          ? function (full) {
-              if (!window.天青_parse || !window.天青_parse.parseSummerNightPartial) return;
-              if (!window.天青_stage || !window.天青_stage.appendStreamModules) return;
-              var partial = window.天青_parse.parseSummerNightPartial(full);
-              var mods = (partial && partial.modules) || [];
-              if (mods.length > emitted) {
-                window.天青_stage.appendStreamModules(mods.slice(emitted));
-                emitted = mods.length;
-              }
-              if (window.天青_stage.applyStreamMeta) {
-                window.天青_stage.applyStreamMeta({
-                  choices: (partial && partial.choices) || [],
-                  complete: !!(partial && partial.complete),
-                });
-              }
-            }
-          : undefined,
-      });
-      if (liveStage && window.天青_stage && window.天青_stage.finalizeStreamRound) {
-        window.天青_stage.finalizeStreamRound(result.data, { onChoice: choiceCb });
-      } else {
-        if (window.天青_stage && window.天青_stage.abortStreamRound) {
-          window.天青_stage.abortStreamRound();
-        }
-        window.天青_stage.loadGal(result.data, { onChoice: choiceCb });
-      }
-      if (window.天青_save && window.天青_save.autoSave) {
-        window.天青_save.autoSave();
-      }
-      if (window.天青_title && window.天青_title.refreshContinueBtn) {
-        window.天青_title.refreshContinueBtn();
-      }
-      if (window.天青_title && window.天青_title.refreshSaves) {
-        window.天青_title.refreshSaves();
-      }
-      toast('生成完成');
-    } catch (e) {
-      restorePrevRoundEnd();
-      console.error('[SummerNight Plus] AI 生成失败', e);
-      if (window.天青_settings && window.天青_settings.showError) {
-        window.天青_settings.showError(e);
-      } else {
-        toast(String(e.message || e));
-      }
-    } finally {
-      setBusy(false);
-      if (pendingChoice) {
-        var next = pendingChoice;
-        pendingChoice = '';
-        runGenerate(next);
-      }
+      return await window.天青_swipe.start(userText);
+    } catch (error) {
+      if (window.天青_settings?.showError) window.天青_settings.showError(error);
+      else toast(String(error.message || error));
+      throw error;
     }
   }
 
@@ -203,6 +134,7 @@
         openingId: (picked && picked.id) || '',
       });
     }
+    window.天青_swipe.syncFromSave(false);
     console.info(
       '[SummerNight Plus] 载入开局剧情',
       'lines=' + ((data && data.modules && data.modules.length) || 0),
@@ -254,6 +186,8 @@
   }
 
   function startNewGame(openingId, opts) {
+    window.天青_title?.stopBgm();
+    window.天青_swipe.reset(false);
     if (window.天青_save) window.天青_save.clear();
     if (window.天青_phone_line && window.天青_phone_line.resetToInitial) {
       window.天青_phone_line.resetToInitial();
@@ -271,16 +205,16 @@
   }
 
   function enterFromSave(opts) {
+    window.天青_title?.stopBgm();
+    window.天青_swipe.reset(false);
+    window.天青_swipe.syncFromSave(false);
     resumeFromLastRaw(opts);
     toast('已继续游戏');
   }
 
   /** 回到上一轮对话开头（上一次选项后生成的那一段） */
   function rewindPrevRound() {
-    if (busy) {
-      toast('正在生成中…');
-      return false;
-    }
+    window.天青_swipe.reset(true);
     if (!window.天青_save || !window.天青_parse) {
       toast('存档模块未就绪');
       return false;
@@ -354,88 +288,17 @@
     if (window.天青_title && window.天青_title.refreshSaves) {
       window.天青_title.refreshSaves();
     }
+    window.天青_swipe.syncFromSave(false);
     toast('已回到上一轮开头');
     return true;
   }
 
   /** 丢掉本轮 AI 回复，用同一句玩家输入重新生成 */
   function regenerateCurrentRound() {
-    if (busy) {
-      toast('正在生成中…');
-      return false;
-    }
-    if (!window.天青_save) {
-      toast('存档模块未就绪');
-      return false;
-    }
-    var d = window.天青_save.load();
-    var msgs = (d && d.messages) || [];
-    var lastAsst = -1;
-    for (var i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i] && msgs[i].role === 'assistant') {
-        lastAsst = i;
-        break;
-      }
-    }
-    if (lastAsst < 0) {
-      toast('没有可重新生成的一轮');
-      return false;
-    }
-
-    var lastUser = -1;
-    for (var j = lastAsst - 1; j >= 0; j--) {
-      if (msgs[j] && msgs[j].role === 'user') {
-        lastUser = j;
-        break;
-      }
-    }
-    if (lastUser < 0) {
-      toast('开局剧情无法重新生成');
-      return false;
-    }
-
-    var userText = String(msgs[lastUser].content || '').trim();
-    if (!userText) {
-      toast('上一句输入为空');
-      return false;
-    }
-
-    var nextMsgs = msgs.slice(0, lastUser);
-    var prevAsst = -1;
-    for (var k = nextMsgs.length - 1; k >= 0; k--) {
-      if (nextMsgs[k] && nextMsgs[k].role === 'assistant') {
-        prevAsst = k;
-        break;
-      }
-    }
-    var raw = prevAsst >= 0 ? String(nextMsgs[prevAsst].content || '') : openingRaw();
-    if (!String(raw).trim()) {
-      toast('无法还原上一轮');
-      return false;
-    }
-
-    if (window.天青_stage && window.天青_stage.stopAuto) window.天青_stage.stopAuto();
-
-    window.天青_save.save({
-      messages: nextMsgs,
-      lastRaw: raw,
-      updatedAt: Date.now(),
-      galIdx: 0,
+    return window.天青_swipe.reroll().catch(function (error) {
+      if (window.天青_settings?.showError) window.天青_settings.showError(error);
+      else toast(String(error.message || error));
     });
-
-    if (window.天青_phone && typeof window.天青_phone.trimPhoneToMainMsgIndex === 'function') {
-      window.天青_phone.trimPhoneToMainMsgIndex(prevAsst);
-      if (window.天青_image_store && window.天青_image_store.trimAfterMainMsgIndex) {
-        window.天青_image_store.trimAfterMainMsgIndex(prevAsst);
-      }
-    }
-
-    if (window.天青_title && window.天青_title.refreshSaves) {
-      window.天青_title.refreshSaves();
-    }
-
-    runGenerate(userText);
-    return true;
   }
 
   async function boot() {
@@ -472,6 +335,7 @@
       },
     };
 
+    window.天青_swipe.bind({ onChoice: runGenerate, onBusy: setBusy, onFallback: restorePrevRoundEnd });
     if (window.天青_title) window.天青_title.show();
     console.info('[SummerNight Plus] 就绪');
   }

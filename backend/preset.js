@@ -83,17 +83,56 @@
 
   function extractRegexScripts(data) {
     if (!data || typeof data !== 'object') return [];
-    var list = null;
-    if (Array.isArray(data.regexScripts)) list = data.regexScripts;
-    else if (Array.isArray(data.regex_scripts)) list = data.regex_scripts;
-    else if (data.extensions && Array.isArray(data.extensions.regex_scripts)) list = data.extensions.regex_scripts;
-    else if (data.data && data.data.extensions && Array.isArray(data.data.extensions.regex_scripts)) {
-      list = data.data.extensions.regex_scripts;
-    } else if (data.extensions && data.extensions.regex && Array.isArray(data.extensions.regex.scripts)) {
-      list = data.extensions.regex.scripts;
+    var ext = data.extensions || {};
+    var binding = ext.SPreset && ext.SPreset.RegexBinding;
+    var sources = [binding && binding.regexes, data.regexScripts, data.regex_scripts, ext.regex_scripts,
+      data.data && data.data.extensions && data.data.extensions.regex_scripts, ext.regex && ext.regex.scripts];
+    var seen = Object.create(null);
+    var out = [];
+    sources.forEach(function (list) {
+      if (!Array.isArray(list)) return;
+      list.forEach(function (s, i) {
+        if (!s || typeof s !== 'object') return;
+        var key = s.id ? 'id:' + s.id : 'regex:' + (s.scriptName || s.name || '') + '::' + (s.findRegex || s.find || '');
+        if (seen[key]) return;
+        seen[key] = true;
+        out.push(normalizeRegexScript(s, i));
+      });
+    });
+    return out;
+  }
+
+  function normalizeHelperScript(s) {
+    if (!s || typeof s !== 'object') throw new TypeError('酒馆助手脚本必须是对象');
+    if (s.type === 'folder') {
+      return Object.assign({}, s, { id: String(s.id || makePresetId()), scripts: (s.scripts || []).map(normalizeHelperScript) });
     }
-    if (!list) return [];
-    return list.map(normalizeRegexScript).filter(Boolean);
+    if (typeof s.content !== 'string') throw new TypeError('酒馆助手脚本 content 必须是字符串');
+    return {
+      id: String(s.id || makePresetId()), name: String(s.name || '未命名脚本'), type: 'script',
+      enabled: s.enabled !== false, content: s.content, info: String(s.info || ''),
+      button: { enabled: !s.button || s.button.enabled !== false, buttons: s.button && Array.isArray(s.button.buttons) ? s.button.buttons.map(function (b) {
+        return { name: String(b.name || ''), visible: b.visible !== false };
+      }) : [] },
+      data: s.data && typeof s.data === 'object' ? JSON.parse(JSON.stringify(s.data)) : {},
+      export_with: Object.assign({ data: true, button: true }, s.export_with || {}),
+    };
+  }
+
+  function normalizeTavernHelper(raw) {
+    var h = raw || {};
+    return { scripts: Array.isArray(h.scripts) ? h.scripts.map(normalizeHelperScript) : [],
+      variables: h.variables && typeof h.variables === 'object' ? JSON.parse(JSON.stringify(h.variables)) : {} };
+  }
+
+  function normalizeSPreset(raw) {
+    var out = Object.assign({}, raw || {});
+    delete out.RegexBinding;
+    return out;
+  }
+
+  function syncHelper() {
+    if (window.天青_tavernHelper && window.天青_tavernHelper.syncPreset) window.天青_tavernHelper.syncPreset();
   }
 
   function normalizePreset(raw, fallbackId) {
@@ -110,6 +149,8 @@
       promptOrder: Array.isArray(o.promptOrder) ? o.promptOrder : [],
       worldbook: Array.isArray(o.worldbook) ? o.worldbook : [],
       regexScripts: scripts,
+      tavernHelper: normalizeTavernHelper(o.tavernHelper || (o.extensions && o.extensions.tavern_helper)),
+      spreset: normalizeSPreset(o.spreset || (o.extensions && o.extensions.SPreset)),
       importedMeta: o.importedMeta || null,
     };
   }
@@ -149,9 +190,8 @@
   }
 
   function saveStore(store) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(store));
-    } catch (e) {}
+    localStorage.setItem(KEY, JSON.stringify(store));
+    syncHelper();
   }
 
   function findPresetIndex(store, id) {
@@ -591,6 +631,8 @@
       rawPrompts: prompts,
       promptOrder: order,
       regexScripts: regexScripts,
+      tavernHelper: normalizeTavernHelper(data.tavernHelper || (data.extensions && data.extensions.tavern_helper)),
+      spreset: normalizeSPreset(data.spreset || (data.extensions && data.extensions.SPreset)),
       importedMeta: {
         type: 'chat_preset',
         name: name,
@@ -714,6 +756,13 @@
    */
   function importAuto(text, opts) {
     var json = typeof text === 'string' ? JSON.parse(text) : text;
+    if (!json || typeof json !== 'object') throw new TypeError('导入内容必须是 JSON 对象');
+    if ((json.type === 'script' && typeof json.content === 'string') ||
+      (!isStChatPreset(json) && !json.systemPrompt && (Array.isArray(json.scripts) || json.tavern_helper))) {
+      if (!window.天青_tavernHelper) throw new Error('酒馆助手运行时未加载');
+      var imported = window.天青_tavernHelper.importScriptsFromJson(json, 'global');
+      return { type: 'tavern_helper_scripts', scripts: imported, name: '已导入 ' + imported.length + ' 个酒馆助手脚本' };
+    }
     opts = opts || {};
     var cur = load();
     var result;
@@ -852,6 +901,7 @@
       worldbook: Array.isArray(p.worldbook) ? p.worldbook : [],
       regexScripts: Array.isArray(p.regexScripts) ? p.regexScripts : [],
       regex_scripts: Array.isArray(p.regexScripts) ? p.regexScripts : [],
+      extensions: { tavern_helper: p.tavernHelper, SPreset: p.spreset },
       importedMeta: p.importedMeta || null,
       exportedAt: new Date().toISOString(),
       format: 'tq_plus_preset',
@@ -884,5 +934,6 @@
     buildSystemFromEntries: buildSystemFromEntries,
     extractRegexScripts: extractRegexScripts,
     normalizeRegexScript: normalizeRegexScript,
+    normalizeHelperScript: normalizeHelperScript,
   };
 })();

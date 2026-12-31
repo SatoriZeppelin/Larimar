@@ -51,20 +51,32 @@
     if (!script || script.disabled || !script.findRegex || typeof rawString !== 'string') {
       return rawString;
     }
-    var findRegex = regexFromString(script.findRegex);
+    var pattern = script.findRegex;
+    if (script.substituteRegex && window.天青_tavernMacros) {
+      pattern = window.天青_tavernMacros.substitute(pattern, { escapeRegex: Number(script.substituteRegex) === 2 });
+    }
+    var findRegex = regexFromString(pattern);
     if (!findRegex) return rawString;
 
     return rawString.replace(findRegex, function (match) {
       var args = Array.prototype.slice.call(arguments);
-      var replaceString = String(script.replaceString || '').replace(/\{\{match\}\}/gi, '$0');
-      return replaceString.replace(/\$(\d+)|\$<([^>]+)>/g, function (_, num, groupName) {
-        var captured = '';
-        if (num) captured = args[Number(num)] || '';
-        else if (groupName) {
-          var groups = args[args.length - 1];
-          captured = groups && typeof groups === 'object' ? groups[groupName] || '' : '';
+      var groups = args[args.length - 1];
+      var named = groups && typeof groups === 'object';
+      var captureCount = args.length - (named ? 4 : 3);
+      var offset = args[args.length - (named ? 3 : 2)];
+      var replaceString = String(script.replaceString == null ? '' : script.replaceString);
+      return replaceString.replace(/\{\{match\}\}|\$(\$|&|`|'|\d{1,2}|<[^>]+>)/gi, function (token, ref) {
+        if (ref === '$') return '$';
+        if (ref === '`') return rawString.slice(0, offset);
+        if (ref === "'") return rawString.slice(offset + match.length);
+        if (token.toLowerCase() === '{{match}}' || ref === '&' || ref === '0') return filterTrim(match, script.trimStrings);
+        if (ref[0] === '<') return named ? filterTrim(groups[ref.slice(1, -1)], script.trimStrings) : token;
+        var index = Number(ref);
+        if (index <= captureCount) return filterTrim(args[index], script.trimStrings);
+        if (ref.length === 2 && Number(ref[0]) > 0 && Number(ref[0]) <= captureCount) {
+          return filterTrim(args[Number(ref[0])], script.trimStrings) + ref[1];
         }
-        return filterTrim(captured, script.trimStrings);
+        return token;
       });
     });
   }
@@ -75,7 +87,19 @@
    * @param {object[]} [scripts]
    */
   function apply(raw, placement, scripts) {
+    return runScripts(raw, scripts, { placement: placement });
+  }
+
+  function matchDepth(script, depth) {
+    if (depth == null || !Number.isFinite(depth)) return true;
+    if (script.minDepth != null && script.minDepth !== '' && depth < Number(script.minDepth)) return false;
+    if (script.maxDepth != null && script.maxDepth !== '' && depth > Number(script.maxDepth)) return false;
+    return true;
+  }
+
+  function runScripts(raw, scripts, context) {
     if (typeof raw !== 'string' || !raw) return raw || '';
+    var ctx = Object.assign({ placement: 2, isPrompt: false, isMarkdown: false, isEdit: false, depth: null, evaluateMacros: false }, context || {});
     var list = scripts;
     if (!list) {
       var p = window.天青_preset && window.天青_preset.load ? window.天青_preset.load() : null;
@@ -84,11 +108,15 @@
     var out = raw;
     (list || []).forEach(function (script) {
       if (!script || script.disabled) return;
-      if (script.markdownOnly || script.promptOnly) return;
+      if (ctx.isPrompt ? script.markdownOnly && !script.promptOnly :
+        ctx.isMarkdown ? script.promptOnly && !script.markdownOnly : script.markdownOnly || script.promptOnly) return;
+      if (ctx.isEdit && !script.runOnEdit) return;
       var places = Array.isArray(script.placement) ? script.placement : [];
-      if (places.indexOf(placement) === -1) return;
+      if (places.indexOf(ctx.placement) === -1 || !matchDepth(script, ctx.depth)) return;
       out = runScript(script, out);
+      if (ctx.evaluateMacros && window.天青_tavernMacros) out = window.天青_tavernMacros.substitute(out);
     });
+    if (ctx.evaluateMacros && window.天青_tavernMacros) out = window.天青_tavernMacros.substitute(out);
     return out;
   }
 
@@ -116,6 +144,16 @@
     runScript: runScript,
     apply: apply,
     applyAiOutput: applyAiOutput,
+    matchDepth: matchDepth,
+    runScripts: runScripts,
+    applyUserInput: function (text, scripts) { return apply(text, PLACEMENT.USER_INPUT, scripts); },
+    applyPromptMessage: function (text, role, depth) {
+      return runScripts(text, null, { placement: role === 'user' ? 1 : 2, isPrompt: true, depth: depth, evaluateMacros: true });
+    },
+    applyWorldInfo: function (text, isPrompt) { return runScripts(text, null, { placement: 5, isPrompt: !!isPrompt }); },
+    applyMarkdownDisplay: function (text, role, depth) {
+      return runScripts(text, null, { placement: role === 'user' ? 1 : 2, isMarkdown: true, depth: depth });
+    },
     placementLabel: placementLabel,
     placementSummary: placementSummary,
   };

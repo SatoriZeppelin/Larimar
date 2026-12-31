@@ -15,6 +15,8 @@
   var ICON = HF_BASE + 'icon.png';
   var TITLE_BG = HF_BASE + encodeURIComponent('主页面.png');
   var TITLE_VIDEO = HF_BASE + encodeURIComponent('主页面视频.mp4');
+  var COMMUNITY_QR = 'https://huggingface.co/liuguangyuxia/Larimar/resolve/main/system/community-qr.png';
+  var TITLE_BGM = 'https://huggingface.co/liuguangyuxia/Larimar/resolve/main/system/title-bgm.mp3';
 
   function applyScrollbarThumb() {
     document.documentElement.style.setProperty(
@@ -128,6 +130,8 @@
     icon: ICON,
     titleBackground: TITLE_BG,
     titleVideo: TITLE_VIDEO,
+    communityQr: COMMUNITY_QR,
+    titleBgm: TITLE_BGM,
     applyScrollbarThumb: applyScrollbarThumb,
     applyTitleBackground: applyTitleBackground,
     applyTitleVideo: applyTitleVideo,

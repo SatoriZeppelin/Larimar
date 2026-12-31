@@ -1548,6 +1548,18 @@
     get: function () {
       return clone(data);
     },
+    getSnapshot: function () {
+      if (!hydrated) load();
+      return clone(data);
+    },
+    restoreSnapshot: function (snapshot) {
+      if (!isPlainObject(snapshot)) throw new TypeError('变量快照必须是对象');
+      if (!hydrated) load();
+      data = clone(snapshot);
+      expandAllBranches(data, []);
+      persist();
+      refreshUi();
+    },
     set: function (next) {
       if (next == null || typeof next !== 'object' || Array.isArray(next)) return;
       data = clone(next);

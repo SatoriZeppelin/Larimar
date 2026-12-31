@@ -40,7 +40,8 @@
     }
     return clock;
   }
-  function collect(route, {chatId, history: supplied, userText = ''}) {
+  function collect(route, {chatId, history: supplied, userText = '', phoneOnly = false}) {
+    if (!['main', 'line', 'twitter', 'twitch'].includes(route)) throw new TypeError('未知记忆路由：' + route);
     const records = [], times = [];
     const history = supplied ?? window.天青_save?.load().messages ?? [];
     const end = window.天青_phone?.getCurrentMainAsstIndex() ?? history.length - 1;
@@ -48,7 +49,7 @@
       if (!body || index > end) return;
       const at = time ?? times[index] ?? null;
       records.push({ at: at ?? -1, index: index ?? -1, seq: records.length,
-        text: `[${label(at)} · ${source}] ${body}` });
+        text: `[${label(at)}] [${source}] ${body}` });
     }
     const builder = window.天青_prompt_builder;
     // 只按有效主线回复计轮，手机事件不占名额；混排之前选择正文或快照。
@@ -67,6 +68,7 @@
       clock = storyClock(msg, clock);
       const index = msg.memoryIndex ?? i;
       times[index] = minute(clock);
+      if (phoneOnly || route !== 'main') return;
       const action = history[i - 1]?.role === 'user' ? history[i - 1].content : '';
       const full = i >= firstFull;
       const story = full ? builder.extractMainTurnFull(msg.content) : builder.extractMainTurnSummary(msg.content);
@@ -77,28 +79,31 @@
       if (!post || post.mainMsgIndex > end) continue;
       const at = minute(post.gameTime) ?? tweetTime(post);
       const author = post.handle || post.name;
-      add(at, post.mainMsgIndex, 'Twitter', `@${author}：${post.text || ''}${post.photoId ? ' [图片]' : ''}`);
+      add(at, post.mainMsgIndex, '公开推文·全网可见', `@${author}：${post.text || ''}${post.photoId ? ' [图片]' : ''}`);
       for (const c of post.comments || []) {
         if (!c?.text) continue;
         add(minute(c.gameTime) ?? times[c.mainMsgIndex] ?? at, c.mainMsgIndex ?? post.mainMsgIndex,
-          'Twitter 回复', `@${c.handle || c.name} 回复 @${author}：${c.text}`);
+          '公开评论·全网可见', `@${c.handle || c.name} 回复 @${author}：${c.text}`);
       }
     }
     for (const live of window.天青_phone_twitch?.memorySessions?.() || []) {
       const at = minute(live.gameTime);
-      add(at, live.index, 'Twitch 直播', [live.title, live.form, live.bg, ...live.lines].filter(Boolean).join('\n'));
+      add(at, live.index, '公开直播·公开可见', [live.title, live.form, live.bg, ...live.lines].filter(Boolean).join('\n'));
       for (const [index, kind, name, text, stamp] of live.events) {
         const payload = kind === 'Twitch 弹幕' ? `[弹幕|${name}|${text}]` : `[SC|${name}|${kind.split('¥')[1]}|${text}]`;
         if (route === 'main' && userText.includes(payload)) continue;
-        add(minute(stamp) ?? times[index] ?? at, index, kind, `${name}：${text}`);
+        add(minute(stamp) ?? times[index] ?? at, index, kind + '·公开可见', `${name}：${text}`);
       }
     }
-    // Twitter / Twitch 共享天青的私聊记忆，不读取其他会话。
-    const line = window.天青_phone_line;
-    const chat = line?.loadStore().chats[route === 'line' && chatId ? chatId : 'tianqing'];
-    if (chat && chat.type !== 'group') {
-      for (const msg of chat.messages || []) {
-        if (msg) add(minute(msg), msg.mainMsgIndex, 'LINE 私聊', line.formatDmRecentLine(msg, chat));
+    if (route === 'main' || route === 'line') {
+      const line = window.天青_phone_line;
+      const id = route === 'line' ? (chatId || 'tianqing') : 'tianqing';
+      const chat = line?.loadStore().chats[id];
+      if (chat && chat.type !== 'group') {
+        const contact = id === 'tianqing' ? '天青' : (chat.name || id);
+        for (const msg of chat.messages || []) {
+          if (msg) add(minute(msg), msg.mainMsgIndex, 'LINE私聊·仅制作人与' + contact + '双方知晓', line.formatDmRecentLine(msg, chat));
+        }
       }
     }
     records.sort((a,b) => b.at - a.at || b.index - a.index || b.seq - a.seq);
@@ -144,5 +149,16 @@
     render(lo);
     return messages;
   }
-  window.天青_memory = { inject, loadSettings, saveSettings };
+  function buildPhoneOnlyMemoryBlock(maxTokens) {
+    if (!Number.isFinite(maxTokens) || maxTokens < 0) throw new RangeError('手机记忆预算无效');
+    const model = window.天青_api.resolveConfig('main').model;
+    let block = '';
+    for (const text of collect('main', { phoneOnly: true })) {
+      const next = (block || '[手机互动记忆]') + '\n' + text;
+      if (window.天青_tokens.countMessage({ role: 'system', content: next }, model) > maxTokens) break;
+      block = next;
+    }
+    return block;
+  }
+  window.天青_memory = { buildPhoneOnlyMemoryBlock, inject, loadSettings, saveSettings };
 })();

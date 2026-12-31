@@ -393,7 +393,7 @@
       return talk ? head + '\n' + talk : head;
     }
     if (m.type === 'sticker') {
-      body = String(m.sticker || '').trim();
+      body = '[表情包:' + String(m.sticker || '').trim() + ']';
     } else if (m.type === 'photo') {
       var pDesc = String(m.photoPrompt || m.text || '')
         .replace(/\s+/g, ' ')
@@ -453,8 +453,13 @@
 
   function stickerUrl(name) {
     var api = stickerApi();
-    if (api && api.getStickerUrl) return api.getStickerUrl(name);
-    return stickerMap()[name] || '';
+    var url = api && api.getStickerUrl ? api.getStickerUrl(name) : stickerMap()[name] || '';
+    return localAssetUrl(url);
+  }
+
+  function localAssetUrl(url) {
+    var assets = window.天青_asset_preload;
+    return assets ? assets.resolveUrl(url) : url;
   }
 
   function recentTabSvg() {
@@ -497,7 +502,7 @@
         esc(g.name) +
         '">';
       if (g.cover) {
-        html += '<img src="' + esc(g.cover) + '" alt="" />';
+        html += '<img src="' + esc(localAssetUrl(g.cover)) + '" alt="" />';
       } else {
         html += '<span class="tq-line__sticker-tab-fallback">' + esc(g.name.charAt(0)) + '</span>';
       }
@@ -517,7 +522,6 @@
         '</p>';
       return;
     }
-    var map = stickerMap();
     grid.innerHTML = keys
       .map(function (name) {
         return (
@@ -526,7 +530,7 @@
           '" title="' +
           esc(name) +
           '"><img src="' +
-          esc(map[name] || stickerUrl(name)) +
+          esc(stickerUrl(name)) +
           '" alt="' +
           esc(name) +
           '" loading="lazy" /></button>'
@@ -1234,6 +1238,7 @@
 
   /** 重置为开局默认聊天（列表 + 天青两条默认消息） */
   function resetToInitial() {
+    inboundEpoch += 1;
     cancelPendingReply();
     saveStore(JSON.parse(JSON.stringify(defaultStore())));
     activeChatId = '';
@@ -1569,6 +1574,7 @@
     pushInboundMessage: pushInboundMessage,
     deleteByHook: deleteByHook,
     trimToMainMsgIndex: trimToMainMsgIndex,
+    getTimelineEpoch: () => inboundEpoch,
     getCurrentMainAsstIndex: getCurrentMainAsstIndex,
     /** 私聊 · 填充 {{line_recent_message}}（最近 20 条，双方） */
     buildLineRecentMessage: buildLineRecentMessage,

@@ -132,6 +132,8 @@
       enabled: !!(card.querySelector('[data-f="enabled"]') || {}).checked,
       protocol: protocol,
       baseUrl: baseUrl,
+      proxyMode: card.querySelector('[data-f="proxyMode"]').value,
+      proxyUrl: card.querySelector('[data-f="proxyUrl"]').value.trim(),
       apiKey: ((card.querySelector('[data-f="apiKey"]') || {}).value || '').trim(),
       model: ((card.querySelector('[data-f="model"]') || {}).value || '').trim() || prev.model,
       autoConnect: !!(card.querySelector('[data-f="autoConnect"]') || {}).checked,
@@ -342,6 +344,9 @@
       '<option value="openai"' +
       (protocol === 'openai' ? ' selected' : '') +
       '>OpenAI（Chat Completions）</option>' +
+      '<option value="openai-responses"' +
+      (protocol === 'openai-responses' ? ' selected' : '') +
+      '>OpenAI（Responses）</option>' +
       '<option value="claude"' +
       (protocol === 'claude' ? ' selected' : '') +
       '>Claude（Messages）</option>' +
@@ -355,7 +360,15 @@
       '" placeholder="' +
       esc(ph) +
       '" autocomplete="off" spellcheck="false" /></div>' +
-      '<div class="settings-l4"><h4 class="settings-l4-title">API Key</h4>' +
+       '<div class="settings-l4"><h4 class="settings-l4-title">代理模式</h4>' +
+       '<select class="tq-select" data-f="proxyMode">' +
+       '<option value="direct"' + (!p.proxyMode || p.proxyMode === 'direct' ? ' selected' : '') + '>直连（需要目标支持 CORS）</option>' +
+       '<option value="local"' + (p.proxyMode === 'local' ? ' selected' : '') + '>本地代理（127.0.0.1:8787）</option>' +
+       '<option value="custom"' + (p.proxyMode === 'custom' ? ' selected' : '') + '>自定义可信代理</option></select></div>' +
+       '<div class="settings-l4" data-proxy-custom' + (p.proxyMode === 'custom' ? '' : ' hidden') + '><h4 class="settings-l4-title">可信代理地址（会转发 API 密钥，请仅使用可信服务）</h4>' +
+       '<input class="tq-input" type="text" data-f="proxyUrl" value="' + esc(p.proxyUrl ?? 'http://127.0.0.1:8787') +
+       '" placeholder="https://proxy.example.com 或 https://proxy.example.com/?url={url}" autocomplete="off" spellcheck="false" /></div>' +
+       '<div class="settings-l4"><h4 class="settings-l4-title">API Key</h4>' +
       '<div class="tq-field"><input type="password" class="tq-input tq-input-has-icon" data-f="apiKey" value="' +
       esc(p.apiKey || '') +
       '" placeholder="sk-..." autocomplete="off" spellcheck="false" />' +
@@ -371,7 +384,7 @@
       '</div>' +
       '<div class="settings-api-actions">' +
       '<button type="button" class="tq-action-btn" data-act="connect">获取模型列表</button>' +
-      '<button type="button" class="tq-action-btn" data-act="test">发送测试消息</button></div>' +
+      '<button type="button" class="tq-action-btn" data-act="test">发送测试消息</button><button type="button" class="tq-action-btn" data-act="test-stream">验证流式输出</button></div>' +
       '<label class="tq-check-row"><input type="checkbox" data-f="autoConnect"' +
       (p.autoConnect ? ' checked' : '') +
       ' /><span class="tq-check-box" aria-hidden="true"></span><span class="tq-check-label">自动连接</span></label>' +
@@ -547,6 +560,11 @@
         connectProfile(id);
         return;
       }
+      if (act === 'test-stream') {
+        e.preventDefault();
+        testStreamProfile(id);
+        return;
+      }
       if (act === 'test') {
         e.preventDefault();
         testProfile(id);
@@ -557,6 +575,7 @@
       var t = e.target;
       if (!t || !t.getAttribute) return;
       if (t.getAttribute('data-f')) {
+        if (t.getAttribute('data-f') === 'proxyMode') card.querySelector('[data-proxy-custom]').hidden = t.value !== 'custom';
         saveCard(card);
         if (t.getAttribute('data-f') === 'protocol') {
           var base = card.querySelector('[data-f="baseUrl"]');
@@ -668,6 +687,25 @@
     } finally {
       busyId = '';
     }
+  }
+
+  async function testStreamProfile(id) {
+    if (!api() || busyId) return;
+    busyId = id;
+    setStatus(id, 'loading', '验证流式输出…');
+    try {
+      var card = document.querySelector('.api-profile-card[data-id="' + id + '"]');
+      if (card) saveCard(card);
+      var result = await api().testStream({profileId: id});
+      var modes = {direct: '直连', local: '本地代理', custom: '自定义可信代理'};
+      var text = result.ok ? '✓ 流式连通正常（收到 ' + result.chunkCount + ' 个流式分片，耗时 ' + result.latencyMs + 'ms，经' + modes[result.proxyMode] + '）' :
+        '上游返回了非流式正文，未收到 SSE 分片，请检查代理缓冲及协议';
+      setStatus(id, result.ok ? 'ok' : 'fail', text);
+      toast(text);
+    } catch (error) {
+      setStatus(id, 'fail', String(error.message || error));
+      toast(String(error.message || error));
+    } finally { busyId = ''; }
   }
 
   function scheduleKeyCheck(id) {

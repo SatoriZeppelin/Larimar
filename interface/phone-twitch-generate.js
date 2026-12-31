@@ -367,6 +367,7 @@
     }
 
     var bindIndex = getBindIndex();
+    var generationEpoch = window.天青_phone_twitter.getTimelineEpoch();
 
     if (window.天青_tokens && window.天青_tokens.ensureReady) {
       try {
@@ -401,9 +402,7 @@
           twitterPrompt: filled,
         });
       } else {
-        messages = window.天青_prompt_builder.buildLineHookChatMessages({
-          linePrompt: filled,
-        });
+        messages = window.天青_prompt_builder.buildLineHookChatMessages({ linePrompt: filled, channel: 'twitch' });
       }
       console.info(
         '[Twitch] ' + sourceLabel + ' · messages=',
@@ -411,7 +410,9 @@
         '· hook=',
         String(hookText).slice(0, 80),
       );
+      if (generationEpoch !== window.天青_phone_twitter.getTimelineEpoch()) return { discarded: true };
       var raw = await window.天青_api.chat({ messages: messages, route: 'twitch' });
+      if (generationEpoch !== window.天青_phone_twitter.getTimelineEpoch() || !bindIndexStillValid(bindIndex)) return { discarded: true };
       if (window.天青_regex && window.天青_regex.applyAiOutput) {
         raw = window.天青_regex.applyAiOutput(raw);
       }
@@ -422,7 +423,7 @@
         session ? 'modules=' + session.modules.length : 'empty',
         session,
       );
-      if (!bindIndexStillValid(bindIndex)) {
+      if (generationEpoch !== window.天青_phone_twitter.getTimelineEpoch() || !bindIndexStillValid(bindIndex)) {
         console.info('[Twitch] 主线已回退，丢弃本轮结果');
         result = { raw: raw, session: null, discarded: true };
         return result;

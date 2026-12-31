@@ -240,6 +240,7 @@
       if (subId === 'regex' && window.天青_settings_regex && window.天青_settings_regex.renderList) {
         window.天青_settings_regex.renderList();
       }
+      if (subId === 'tavern-helper') window.天青_settings_tavern_helper?.render();
       if (subId === 'prompt' && window.天青_settings_prompt) {
         if (window.天青_settings_prompt.syncStatDataPrompt) {
           window.天青_settings_prompt.syncStatDataPrompt();
@@ -1081,6 +1082,7 @@
     }
     if (window.天青_settings_api) window.天青_settings_api.bind();
     if (window.天青_settings_preset) window.天青_settings_preset.bind();
+    window.天青_settings_tavern_helper?.bind();
     if (window.天青_settings_regex) window.天青_settings_regex.bind();
     /* 变量需先于提示词绑定，以便「变量列表」词条能读到叶子 */
     if (window.天青_settings_variable) window.天青_settings_variable.bind();

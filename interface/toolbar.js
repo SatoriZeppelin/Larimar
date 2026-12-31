@@ -44,6 +44,8 @@
     mountIcon('btn-gal-toolbar-auto', 'autoFwd');
   }
 
+  var mobileFooter = window.matchMedia('(max-width: 768px)');
+
   function refreshLockUi() {
     var dock = $('gal-toolbar-dock');
     var btn = $('btn-gal-toolbar-lock');
@@ -56,7 +58,7 @@
     dock.classList.remove('is-pinned-hover');
     mountAllIcons();
 
-    if (locked) {
+    if (locked || mobileFooter.matches) {
       dock.classList.add('is-locked');
       dock.classList.remove('is-auto-hide');
       btn.classList.add('is-on');
@@ -232,6 +234,7 @@
   function bind() {
     locked = true;
     refreshLockUi();
+    mobileFooter.addEventListener('change', refreshLockUi);
 
     var dock = $('gal-toolbar-dock');
     var bar = $('gal-toolbar');
@@ -243,12 +246,12 @@
         e.stopPropagation();
       });
       dock.addEventListener('pointerenter', function () {
-        if (locked) return;
+        if (locked || mobileFooter.matches) return;
         clearHideTimer();
         dock.classList.add('is-pinned-hover');
       });
       dock.addEventListener('pointerleave', function () {
-        if (locked) return;
+        if (locked || mobileFooter.matches) return;
         clearHideTimer();
         hideTimer = setTimeout(function () {
           dock.classList.remove('is-pinned-hover');

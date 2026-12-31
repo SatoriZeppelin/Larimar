@@ -34,11 +34,19 @@
       <label for="iv-description">编辑提示词</label>
       <textarea id="iv-description" rows="7" required></textarea>
       <div><button type="button" data-iv="cancel">取消</button><button type="submit">重新生成</button></div>
-    </form>`;
+    </form>
+    <section class="iv-save-sheet" role="dialog" aria-label="保存图片到相册" aria-modal="true" hidden>
+      <header>长按下方图片 → 选择“保存到相册 / 添加到照片”</header>
+      <div class="iv-save-image"><img alt="长按保存原图"></div>
+      <p class="iv-save-status" role="status"></p>
+      <footer><button type="button" class="iv-save-download">浏览器直接下载</button><button type="button" class="iv-save-close">关闭</button></footer>
+    </section>`;
   document.body.appendChild(dialog);
   const find = s => dialog.querySelector(s);
   const canvas = find('.iv-canvas'), img = find('img'), editor = find('form'), field = find('textarea');
   const note = find('.iv-note');
+  const saveSheet = find('.iv-save-sheet'), albumImage = find('.iv-save-image img'), albumStatus = find('.iv-save-status');
+  let albumEpoch = 0, albumObjectUrl = '';
   let current = null, drag = null, scale = 1, turns = 0, x = 0, y = 0, fitting = true;
 
   function rememberPhoto(m, scene) {
@@ -115,6 +123,7 @@
     for (const btn of dialog.querySelectorAll('[data-iv]')) {
       const action = btn.dataset.iv;
       if (action === 'retry' || action === 'edit') btn.disabled = busy;
+      else if (action === 'save') btn.disabled = busy || img.hidden || !current.blob;
       else if (action !== 'close' && action !== 'cancel') btn.disabled = img.hidden;
     }
     find('output').textContent = img.hidden ? '—' : Math.round(scale * 100) + '%';
@@ -162,26 +171,69 @@
   };
   canvas.onlostpointercapture = () => { drag = null; };
 
+  const imageExtensions = Object.freeze({'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/avif':'avif','image/gif':'gif'});
+  function imageFilename(blob) {
+    const ext = imageExtensions[blob?.type];
+    if (!ext) throw new Error('不支持的原图 MIME 类型：' + (blob?.type || '未知'));
+    const stamp = new Date().toISOString().slice(0,19).replace(/[-:]/g,'').replace('T','-');
+    return 'tianqing-' + stamp + '.' + ext;
+  }
+  async function prepareSaveBlob(view, url, record) {
+    const epoch = view.blobEpoch = (view.blobEpoch || 0) + 1;
+    view.blob = null;
+    update();
+    if (!url && !record?.blob) return;
+    try {
+      if (record === undefined) record = await store.getImageRecord(view.id);
+      let blob = record?.blob;
+      if (!blob && url) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('原图下载 HTTP ' + response.status);
+        blob = await response.blob();
+      }
+      if (!(blob instanceof Blob) || !blob.size) throw new Error('原图数据为空');
+      imageFilename(blob);
+      if (current !== view || epoch !== view.blobEpoch) return;
+      view.blob = blob;
+      update();
+    } catch (error) {
+      if (current !== view || epoch !== view.blobEpoch) return;
+      view.message = '无法准备原图：' + error.message;
+      update();
+    }
+  }
   async function open(id, url, action) {
-    const view = current = {id, ready: false, busy: false};
+    hideSaveSheet();
+    const view = current = {id, ready: false, busy: false, blob: null};
     editor.hidden = true;
     img.hidden = true;
     img.removeAttribute('src');
     if (!dialog.open) dialog.showModal();
     show(url);
     update();
-    const record = await store.getImageRecord(id).catch(() => null);
+    let record;
+    try {
+      record = await store.getImageRecord(id);
+    } catch (error) {
+      if (view !== current) return;
+      view.message = '读取原图记录失败：' + error.message;
+      update();
+    }
     if (view !== current) return;
     const state = api.getJobState(id) || {};
     const source = state.prompt ? state : record || photos.get(id) || state;
     view.job = {id, scene: source.scene, prompt: source.prompt, ratio: source.ratio, title: source.title,
       mainMsgIndex: source.mainMsgIndex, savedToGallery: record?.savedToGallery, force: true};
-    view.blob = record?.blob;
     view.busy = state.status === 'generating';
     view.ready = true;
-    if (!url && !state.url && record) url = await store.getImageUrl(id).catch(() => '');
+    if (!url && !state.url && record) {
+      try { url = await store.getImageUrl(id); }
+      catch (error) { view.message = '读取原图地址失败：' + error.message; }
+    }
     if (view !== current) return;
     show(state.url || url);
+    await prepareSaveBlob(view, state.url || url, record || null);
+    if (view !== current) return;
     if (!img.hasAttribute('src')) view.message = '未生成图片，可重新生成或编辑提示词';
     update();
     if (!view.busy && action === 'retry') retry();
@@ -210,7 +262,7 @@
       if (current !== view || !view.busy) return;
       view.busy = false;
       view.message = result?.url ? '' : '图片生成失败，请重试';
-      if (result?.url) show(result.url);
+      if (result?.url) { show(result.url); prepareSaveBlob(view, result.url); }
       update();
     });
   }
@@ -223,10 +275,8 @@
     view.message = state.status === 'error' ? '图片生成失败，请重试或编辑提示词' : '';
     if (state.status === 'done' && state.url) {
       show(state.url);
-      view.blob = null;
-      store.getImageRecord(state.id).then(record => {
-        if (current === view && img.src === state.url) view.blob = record?.blob;
-      }).catch(() => {});
+      hideSaveSheet();
+      prepareSaveBlob(view, state.url);
     }
     update();
   });
@@ -238,12 +288,13 @@
     retry();
   };
   function close() {
+    hideSaveSheet();
     current = null;
     field.value = '';
     img.removeAttribute('src');
     dialog.close();
   }
-  dialog.oncancel = e => { e.preventDefault(); editor.hidden ? close() : endEdit(); };
+  dialog.oncancel = e => { e.preventDefault(); if (!saveSheet.hidden) hideSaveSheet(); else if (editor.hidden) close(); else endEdit(); };
   dialog.onkeydown = e => e.stopPropagation();
   dialog.onclick = e => {
     e.stopPropagation();
@@ -263,22 +314,78 @@
       case 'save': save(); break;
     }
   };
-  async function save() {
-    const view = current;
-    const ext = {'image/jpeg':'jpg','image/webp':'webp','image/avif':'avif'}[view.blob?.type] || 'png';
-    const name = `Larimar-${Date.now()}.${ext}`;
-    if (view.blob && navigator.share && navigator.canShare && matchMedia('(pointer: coarse)').matches) {
-      const files = [new File([view.blob], name, {type:view.blob.type})];
-      try {
-        if (navigator.canShare({files})) return await navigator.share({files});
-      } catch (err) { if (err.name === 'AbortError' || current !== view) return; }
-    }
+  function downloadOriginal(view) {
+    if (!view?.blob) throw new Error('原图尚未准备完成');
     const link = document.createElement('a');
-    link.href = img.src;
-    link.download = name;
+    const url = URL.createObjectURL(view.blob);
+    link.href = url;
+    link.download = imageFilename(view.blob);
     dialog.appendChild(link);
     link.click();
     link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    window.天青_settings?.toast('已发起原图下载');
+  }
+  function hideSaveSheet() {
+    albumEpoch++;
+    saveSheet.hidden = true;
+    albumImage.removeAttribute('src');
+    albumStatus.textContent = '';
+    if (albumObjectUrl) URL.revokeObjectURL(albumObjectUrl);
+    albumObjectUrl = '';
+  }
+  function openSaveSheet(view) {
+    if (current !== view || !view.blob) return;
+    hideSaveSheet();
+    const epoch = albumEpoch;
+    saveSheet.hidden = false;
+    albumStatus.textContent = '正在准备原图…';
+    const setImage = url => {
+      if (current !== view || albumEpoch !== epoch || saveSheet.hidden) return;
+      albumImage.src = url;
+      albumStatus.textContent = '';
+    };
+    const useObjectUrl = () => {
+      if (current !== view || albumEpoch !== epoch || saveSheet.hidden) return;
+      albumObjectUrl = URL.createObjectURL(view.blob);
+      setImage(albumObjectUrl);
+    };
+    if (view.blob.size > 8 * 1024 * 1024) return useObjectUrl();
+    const reader = new FileReader();
+    reader.onload = () => setImage(reader.result);
+    reader.onerror = () => {
+      if (current !== view || albumEpoch !== epoch) return;
+      albumStatus.textContent = '图片转换失败，改用原图链接';
+      useObjectUrl();
+    };
+    reader.readAsDataURL(view.blob);
+  }
+  for (const event of ['pointerdown','pointerup','pointermove','touchstart','touchmove','touchend','contextmenu']) {
+    saveSheet.addEventListener(event, e => e.stopPropagation());
+  }
+  saveSheet.onclick = e => {
+    e.stopPropagation();
+    if (e.target.closest('.iv-save-close')) hideSaveSheet();
+    else if (e.target.closest('.iv-save-download')) downloadOriginal(current);
+  };
+  function save() {
+    const view = current;
+    if (!view?.blob || view.busy) return;
+    const ua = navigator.userAgent || '';
+    const restricted = /MicroMessenger|MQQBrowser|; wv|Weibo/i.test(ua) || ua.includes('QQ/');
+    const mobile = restricted || matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    if (!mobile) return downloadOriginal(view);
+    if (restricted || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return openSaveSheet(view);
+    const file = new File([view.blob], imageFilename(view.blob), {type:view.blob.type});
+    const payload = {files:[file], title:'保存图片'};
+    try {
+      if (!navigator.canShare({files:payload.files})) return openSaveSheet(view);
+      Promise.resolve(navigator.share(payload)).catch(error => {
+        if (error.name !== 'AbortError' && current === view) openSaveSheet(view);
+      });
+    } catch (error) {
+      if (error.name !== 'AbortError' && current === view) openSaveSheet(view);
+    }
   }
   window.天青_viewer = {open, attachCg, rememberPhoto, missing, placeholder};
 })();

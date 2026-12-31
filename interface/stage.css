@@ -9566,7 +9566,7 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
     box-shadow: none;
     --gal-tb-row: 36px;
     --gal-tb-gap: 4px;
-    --gal-tb-strip: calc(var(--gal-tb-row) * 2 + 8px + max(8px, env(safe-area-inset-bottom, 0px)));
+    --gal-tb-strip: 36px;
   }
 
   #title-screen,
@@ -9621,42 +9621,44 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
   }
 
   #stage #dialogue {
-    left: max(8px, env(safe-area-inset-left, 0px));
-    right: max(8px, env(safe-area-inset-right, 0px));
-    bottom: calc(var(--gal-tb-strip) + 8px);
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px));
     height: auto;
-    min-height: 148px;
-    max-height: 27dvh;
-    overflow-y: auto;
-    border-radius: 16px;
-    border: 1px solid rgba(165, 216, 255, .18);
-    border-top-color: rgba(224, 248, 255, .46);
-    background: linear-gradient(180deg, rgba(12, 20, 34, .66) 0%, rgba(9, 15, 27, .84) 100%);
-    -webkit-backdrop-filter: blur(14px);
-    backdrop-filter: blur(14px);
-    padding: 34px 12px 12px;
+    min-height: 152px;
+    max-height: 30dvh;
+    overflow: hidden;
+    border-radius: 18px;
+    border: 1px solid rgba(175, 220, 255, .2);
+    border-top-color: rgba(210, 240, 255, .36);
+    background: linear-gradient(180deg, rgba(12, 20, 34, .66), rgba(9, 15, 27, .84));
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    padding: 34px 16px 44px;
   }
 
-  html.tq-dlg-dynamic-height #stage #dialogue {
-    height: auto;
-    padding-bottom: 12px;
-  }
-
+  html.tq-dlg-dynamic-height #stage #dialogue,
   html.tq-dlg-dynamic-height #stage #dialogue.is-dynamic-capped {
     height: auto;
-    max-height: 27dvh;
+    min-height: 152px;
+    max-height: 30dvh;
+    padding-bottom: 44px;
   }
 
-  #stage #dialogue #dlg-body {
+  #stage #dialogue #dlg-body,
+  html.tq-dlg-dynamic-height #stage #dialogue.is-dynamic-capped #dlg-body {
     flex: 1 1 auto;
     min-height: 0;
-    overflow: visible;
+    overflow-y: auto;
+    overflow-x: hidden;
+    transform: none;
+    overscroll-behavior: contain;
   }
 
   #stage #dialogue #speaker {
     position: absolute;
-    top: -27px;
-    left: 0;
+    top: 6px;
+    left: 16px;
     max-width: 34%;
     margin: 0;
     overflow: hidden;
@@ -9677,75 +9679,169 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
   }
 
   #stage #dialogue #text,
-  html.tq-dlg-dynamic-height #stage #dialogue:not(.is-dynamic-capped) #text {
-    flex: 1 1 auto;
+  html.tq-dlg-dynamic-height #stage #dialogue:not(.is-dynamic-capped) #text,
+  html.tq-dlg-dynamic-height #stage #dialogue.is-dynamic-capped #text {
+    flex: none;
     min-height: 0;
-    overflow-y: auto;
+    overflow: visible;
     font-size: 15px;
     line-height: 1.68;
   }
 
-  #stage #gal-toolbar-dock {
-    left: max(8px, env(safe-area-inset-left, 0px));
-    right: max(8px, env(safe-area-inset-right, 0px));
-    bottom: 0;
+  #stage #dialogue #hint {
+    display: none;
+  }
+
+  #stage #gal-toolbar-dock,
+  #stage #gal-toolbar-dock.is-auto-hide {
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: max(10px, calc(env(safe-area-inset-bottom, 0px) + 6px));
     width: auto;
     max-width: none;
-    min-height: var(--gal-tb-strip);
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    pointer-events: auto;
   }
 
-  #stage #gal-toolbar {
+  #stage #gal-toolbar,
+  #stage #gal-toolbar-dock.is-auto-hide #gal-toolbar {
+    position: relative;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
     width: 100%;
     max-width: none;
+    height: 36px;
+    min-height: 36px;
     box-sizing: border-box;
-    gap: 3px 0;
-    padding: 4px 8px max(8px, env(safe-area-inset-bottom, 0px));
-    border-radius: 14px 14px 0 0;
-    border: 1px solid rgba(195, 237, 255, .24);
-    background: linear-gradient(160deg, rgba(29, 52, 71, .74), rgba(17, 26, 43, .86));
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    padding: 0 10px;
+    gap: 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transform: none;
+    opacity: 1;
   }
 
-  #stage #gal-toolbar .gal-tb-nav,
-  #stage #gal-toolbar .gal-tb-meta {
+  #stage #gal-toolbar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 10px;
+    right: 10px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent 2%, rgba(165, 215, 255, .14) 18%, rgba(165, 215, 255, .14) 82%, transparent 98%);
+    pointer-events: none;
+  }
+
+  #stage #gal-toolbar #btn-gal-toolbar-lock {
+    display: none !important;
+  }
+
+  #stage #gal-toolbar .gal-tb-meta,
+  #stage #gal-toolbar .gal-tb-nav {
     display: flex;
-    flex: 1 1 100%;
-    width: 100%;
-    min-height: var(--gal-tb-row);
-    gap: var(--gal-tb-gap);
+    align-items: center;
+    width: auto;
+    min-width: 0;
+    min-height: 28px;
+    gap: 2px;
+  }
+
+  #stage #gal-toolbar .gal-tb-meta {
+    order: 1;
+    flex: 0 0 auto;
+    justify-content: flex-start;
+  }
+
+  #stage #gal-toolbar .gal-tb-meta::after {
+    content: "";
+    flex: 0 0 1px;
+    height: 12px;
+    background: rgba(180, 220, 255, .16);
+    margin-left: 2px;
   }
 
   #stage #gal-toolbar .gal-tb-nav {
-    order: 1;
-    justify-content: space-between;
-  }
-
-  #stage #gal-toolbar .gal-tb-meta {
     order: 2;
-    justify-content: center;
-    gap: 10px;
+    flex: 1 1 auto;
+    justify-content: space-between;
+    max-width: 236px;
+    gap: 0;
   }
 
   #stage #gal-toolbar .gal-tb-btn {
-    min-height: var(--gal-tb-row);
-    height: var(--gal-tb-row);
-    min-width: 30px;
-    border-radius: 8px;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 30px;
+    min-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: rgba(220, 234, 252, .62);
+    box-shadow: none;
+    text-shadow: none;
   }
 
   #stage #gal-toolbar .gal-tb-nav .gal-tb-btn {
-    flex: 1 1 0;
-    min-width: 0;
-    width: auto;
+    flex: 1 1 30px;
+    width: 30px;
+    min-width: 28px;
+    max-width: 30px;
+  }
+
+  #stage #gal-toolbar .gal-tb-btn svg,
+  #stage #gal-toolbar .gal-tb-btn svg [stroke-width] {
+    stroke-width: 1.75;
+  }
+
+  #stage #gal-toolbar .gal-tb-btn svg {
+    width: 14.5px !important;
+    height: 14.5px !important;
+    filter: none !important;
   }
 
   #stage #gal-toolbar .gal-tb-btn.gal-tb-text {
-    min-width: 36px;
-    font-size: 10.5px;
-    padding: 0 2px;
+    position: relative;
+    isolation: isolate;
+    width: auto;
+    min-width: 38px;
+    padding: 0 7px;
+    height: 28px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: .08em;
+    color: rgba(220, 236, 255, .78);
+  }
+
+  #stage #gal-toolbar .gal-tb-btn.gal-tb-text::before {
+    content: "";
+    position: absolute;
+    inset: 4px 0;
+    z-index: -1;
+    border-radius: 999px;
+    border: 1px solid rgba(175, 220, 255, .22);
+    background: rgba(140, 200, 255, .07);
+  }
+
+  #stage #gal-toolbar .gal-tb-btn:is(.is-on, :active, :focus-visible) {
+    color: #9be2ff;
+    background: rgba(120, 198, 255, .14);
+    opacity: 1;
   }
 
   #stage #choices {
@@ -9769,11 +9865,37 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
 
   #gal-phone-fab:not(.is-free):not(.is-dragging):not(.is-snapping) {
     right: max(12px, env(safe-area-inset-right, 0px));
-    top: min(50%, calc(100% - var(--gal-tb-strip) - 27dvh - 48px));
+    top: auto;
+    bottom: calc(30dvh + max(20px, calc(env(safe-area-inset-bottom, 0px) + 16px)));
+    transform: none;
   }
 
   #gal-phone-fab .gal-phone-fab__glass {
     border: 1px solid rgba(189, 242, 255, .58);
     box-shadow: inset 0 1px 0 rgba(238, 253, 255, .46), 0 0 0 3px rgba(120, 213, 240, .14), 0 6px 18px rgba(10, 25, 46, .3);
+  }
+}
+
+@media (max-width: 359px) {
+  #stage #gal-toolbar,
+  #stage #gal-toolbar-dock.is-auto-hide #gal-toolbar {
+    padding: 0 6px;
+    gap: 2px;
+  }
+  #stage #gal-toolbar .gal-tb-btn,
+  #stage #gal-toolbar .gal-tb-nav .gal-tb-btn {
+    width: 26px;
+    min-width: 24px;
+    max-width: 26px;
+  }
+  #stage #gal-toolbar .gal-tb-btn svg {
+    width: 13.5px !important;
+    height: 13.5px !important;
+  }
+  #stage #gal-toolbar .gal-tb-btn.gal-tb-text {
+    width: auto;
+    min-width: 34px;
+    max-width: none;
+    padding: 0 5px;
   }
 }

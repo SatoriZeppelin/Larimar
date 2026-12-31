@@ -315,7 +315,7 @@
     var dlg = $('dialogue');
     if (!dlg) return;
     var root = document.documentElement.style;
-    if (!isDlgDynamicHeight()) {
+    if (window.matchMedia('(max-width: 768px)').matches || !isDlgDynamicHeight()) {
       dlg.classList.remove('is-dynamic-capped');
       dlg.style.height = '';
       dlg.style.minHeight = '';

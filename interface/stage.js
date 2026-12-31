@@ -730,7 +730,7 @@
     if (!window.天青_save || !window.天青_save.setGalIdx) return;
     /* 舞台尚未载入剧本时，勿把 galIdx=0 写回并覆盖自动存档 */
     if (!(data.modules && data.modules.length)) return;
-    window.天青_save.setGalIdx(idx);
+    if (!window.天青_swipe?.isViewingPending()) window.天青_save.setGalIdx(idx);
     clearTimeout(progressTimer);
     progressTimer = setTimeout(function () {
       if (!window.天青_save || !window.天青_save.autoSave) return;
@@ -1107,7 +1107,7 @@
   function handleTapNav(e) {
     if (e && e.pointerType && e.button != null && e.button !== 0) return;
     if (isBlockingOverlayOpen()) return;
-    if (isTapChrome(e.target)) return;
+    if (isTapChrome(e.target) || e.target.closest?.('#tq-swipe-bar, #gal-toolbar-dock')) return;
     var now = Date.now();
     if (now - lastTapAt < 280) return;
     lastTapAt = now;

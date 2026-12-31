@@ -12,6 +12,131 @@
     return document.getElementById(id);
   }
 
+  var bgmActive = false;
+  var bgmMuted = false;
+  var bgmPending = false;
+  var bgmEpoch = 0;
+  var bgmUnlock = false;
+  var bgmKey = 'tq_plus_title_bgm_muted';
+
+  function bgmVisible() {
+    var screen = $('title-screen');
+    return bgmActive && !!screen && screen.classList.contains('open') &&
+      screen.getAttribute('aria-hidden') === 'false' && !screen.hasAttribute('inert');
+  }
+
+  function updateBgmButton() {
+    var audio = $('title-bgm'), button = $('btn-title-bgm');
+    if (!audio || !button) return;
+    var playing = bgmVisible() && !bgmMuted && !audio.paused;
+    button.dataset.state = bgmMuted ? 'muted' : playing ? 'playing' : 'waiting';
+    button.setAttribute('aria-pressed', String(playing));
+    button.setAttribute('aria-label', bgmMuted ? '恢复首页音乐' : playing ? '静音首页音乐' : '点击开启首页音乐');
+    button.title = button.getAttribute('aria-label');
+  }
+
+  function clearBgmUnlock() {
+    if (!bgmUnlock) return;
+    bgmUnlock = false;
+    document.removeEventListener('click', unlockBgm);
+    document.removeEventListener('keydown', unlockBgm);
+  }
+
+  function unlockBgm(event) {
+    if (!event.isTrusted || !bgmVisible() || bgmMuted) return;
+    var target = event.target;
+    if (target.closest?.('#btn-title-bgm, [data-title-act="new"], [data-title-act="continue"], #btn-opening-confirm, #btn-saves-load, #saves-grid [data-act]')) return;
+    playBgm();
+  }
+
+  function armBgmUnlock() {
+    if (bgmUnlock || !bgmVisible() || bgmMuted) return;
+    bgmUnlock = true;
+    document.addEventListener('click', unlockBgm);
+    document.addEventListener('keydown', unlockBgm);
+  }
+
+  function stopBgm() {
+    bgmActive = false;
+    bgmEpoch++;
+    bgmPending = false;
+    clearBgmUnlock();
+    var audio = $('title-bgm');
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+    updateBgmButton();
+  }
+
+  function playBgm() {
+    var audio = $('title-bgm');
+    if (!audio || !bgmVisible() || bgmMuted || bgmPending) return;
+    if (!audio.paused) {
+      clearBgmUnlock();
+      updateBgmButton();
+      return;
+    }
+    var ticket = ++bgmEpoch;
+    bgmPending = true;
+    audio.play().then(function () {
+      if (ticket !== bgmEpoch) {
+        if (!bgmVisible() || bgmMuted) audio.pause();
+        return;
+      }
+      bgmPending = false;
+      if (!bgmVisible() || bgmMuted) {
+        audio.pause();
+        audio.currentTime = 0;
+      } else clearBgmUnlock();
+      updateBgmButton();
+    }, function (error) {
+      if (ticket !== bgmEpoch) return;
+      bgmPending = false;
+      if (error.name === 'NotAllowedError') armBgmUnlock();
+      else if (error.name !== 'AbortError') console.warn('[首页音乐]', error);
+      updateBgmButton();
+    });
+  }
+
+  function bindBgm() {
+    var audio = $('title-bgm'), button = $('btn-title-bgm'), screen = $('title-screen');
+    if (!audio || !button || !screen) throw new Error('缺少首页音乐控件');
+    var bgmUrl = window.天青_system.titleBgm;
+    var resolvedBgmUrl = window.天青_asset_preload?.resolveUrl(bgmUrl) || bgmUrl;
+    if (audio.paused && !bgmPending && audio.src !== resolvedBgmUrl) audio.src = resolvedBgmUrl;
+    audio.preload = 'auto';
+    audio.loop = true;
+    audio.volume = 0.45;
+    bgmMuted = localStorage.getItem(bgmKey) === 'true';
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (!bgmVisible()) return;
+      if (bgmMuted) {
+        bgmMuted = false;
+        localStorage.setItem(bgmKey, 'false');
+        playBgm();
+      } else if (audio.paused) {
+        playBgm();
+      } else {
+        bgmMuted = true;
+        localStorage.setItem(bgmKey, 'true');
+        bgmEpoch++;
+        bgmPending = false;
+        clearBgmUnlock();
+        audio.pause();
+      }
+      updateBgmButton();
+    });
+    audio.addEventListener('playing', updateBgmButton);
+    audio.addEventListener('pause', updateBgmButton);
+    new MutationObserver(function () {
+      if (bgmActive && !bgmVisible()) stopBgm();
+    }).observe(screen, { attributes: true, attributeFilter: ['class', 'aria-hidden', 'inert'] });
+    window.addEventListener('pagehide', stopBgm);
+    updateBgmButton();
+  }
+
   function toast(msg) {
     if (window.天青_settings && window.天青_settings.toast) {
       window.天青_settings.toast(msg);
@@ -60,6 +185,7 @@
   }
 
   function show() {
+    window.天青_swipe?.reset(true);
     var el = $('title-screen');
     if (!el) return;
     clearTimeout(enterTitleTimer);
@@ -68,6 +194,8 @@
     el.classList.add('open');
     el.removeAttribute('inert');
     el.setAttribute('aria-hidden', 'false');
+    bgmActive = true;
+    playBgm();
     refreshContinueBtn();
     if (window.天青_system && window.天青_system.applyTitleVideo) {
       window.天青_system.applyTitleVideo();
@@ -75,6 +203,7 @@
   }
 
   function hide(done) {
+    stopBgm();
     var el = $('title-screen');
     if (!el) return;
     clearTimeout(enterTitleTimer);
@@ -92,6 +221,7 @@
   }
 
   function instantHide() {
+    stopBgm();
     var el = $('title-screen');
     if (!el) return;
     clearTimeout(enterTitleTimer);
@@ -107,6 +237,7 @@
   }
 
   function fadeOutToStage(done) {
+    stopBgm();
     var el = $('title-screen');
     if (!el || !el.classList.contains('open')) {
       if (typeof done === 'function') done();
@@ -291,7 +422,7 @@
     if (!window.天青_stage || !window.天青_save) return;
     if (!window.天青_save.hasProgress || !window.天青_save.hasProgress()) return;
     if (typeof window.天青_stage.getIndex === 'function' && window.天青_save.setGalIdx) {
-      window.天青_save.setGalIdx(window.天青_stage.getIndex());
+      if (!window.天青_swipe?.isViewingPending()) window.天青_save.setGalIdx(window.天青_stage.getIndex());
     }
     if (window.天青_save.autoSave) window.天青_save.autoSave();
   }
@@ -523,6 +654,7 @@
   }
 
   function enterGameFromCurrent() {
+    stopBgm();
     var savesPanel = $('saves-panel');
     var savesOpen = !!(savesPanel && savesPanel.classList.contains('open'));
     if (window.天青_settings && window.天青_settings.close) {
@@ -575,6 +707,7 @@
 
   function beginNewGameWithOpening(openingId) {
     var run = function () {
+      stopBgm();
       var prepareStage = function (startFade) {
         instantHide();
         closeSaves();
@@ -744,6 +877,7 @@
   }
 
   function bind() {
+    bindBgm();
     var screen = $('title-screen');
     if (screen) {
       screen.addEventListener('click', function (e) {
@@ -787,6 +921,7 @@
     bind: bind,
     show: show,
     hide: hide,
+    stopBgm: stopBgm,
     isOpen: isOpen,
     openSaves: openSaves,
     closeSaves: closeSaves,

@@ -10,7 +10,7 @@
   var PAGE_SIZE = 12;
 
   function emptyData() {
-    return { messages: [], lastRaw: '', updatedAt: 0, galIdx: 0 };
+    return { messages: [], lastRaw: '', updatedAt: 0, galIdx: 0, tavernVars: {} };
   }
 
   function normalizeGalIdx(n) {
@@ -24,7 +24,8 @@
     var src = payload || emptyData();
     var bump = !opts || opts.bumpTime !== false;
     return {
-      messages: Array.isArray(src.messages) ? src.messages.slice() : [],
+      messages: Array.isArray(src.messages) ? JSON.parse(JSON.stringify(src.messages)) : [],
+      tavernVars: src.tavernVars && typeof src.tavernVars === 'object' ? JSON.parse(JSON.stringify(src.tavernVars)) : {},
       lastRaw: src.lastRaw || '',
       updatedAt: bump ? Date.now() : src.updatedAt || 0,
       galIdx: normalizeGalIdx(src.galIdx),
@@ -55,21 +56,29 @@
       if (!Array.isArray(d.messages)) d.messages = [];
       if (d.lastRaw == null) d.lastRaw = '';
       d.galIdx = normalizeGalIdx(d.galIdx);
+      if (!d.tavernVars || typeof d.tavernVars !== 'object') d.tavernVars = {};
       return d;
     } catch (e) {
       return emptyData();
     }
   }
 
-  function save(data) {
-    try {
-      var d = clonePayload(data || emptyData());
-      localStorage.setItem(KEY, JSON.stringify(d));
-    } catch (e) {}
+  function save(data, opts) {
+    var source = data || emptyData();
+    if (source.tavernVars === undefined) source = Object.assign({}, source, { tavernVars: load().tavernVars });
+    var d = clonePayload(source, opts);
+    localStorage.setItem(KEY, JSON.stringify(d));
+  }
+
+  function notifyChatChanged() {
+    if (window.天青_tavernHelper && typeof window.天青_tavernHelper.notifyChatChanged === 'function') {
+      window.天青_tavernHelper.notifyChatChanged();
+    }
   }
 
   function clear() {
     save(emptyData());
+    notifyChatChanged();
   }
 
   function hasProgress() {
@@ -77,11 +86,50 @@
     return !!(d.messages && d.messages.length) || !!(d.lastRaw && String(d.lastRaw).trim());
   }
 
-  function push(role, content) {
+  function push(role, content, extra) {
+    return pushMessage(Object.assign({ role: role, content: content, at: Date.now() }, extra || {}));
+  }
+
+  function normalizeAssistantSwipes(msg) {
+    if (!msg || msg.role !== 'assistant') throw new TypeError('候选必须属于 assistant 消息');
+    if (!Array.isArray(msg.swipes) || !msg.swipes.length) {
+      msg.swipes = [{
+        content: msg.content || '',
+        tavernRaw: msg.tavernRaw ?? msg.content ?? '',
+        gameTime: msg.gameTime || '',
+        at: msg.at || Date.now(),
+        statSnapshot: null,
+        tavernVarsSnapshot: null,
+      }];
+      msg.swipeId = 0;
+    }
+    if (!Number.isInteger(msg.swipeId) || msg.swipeId < 0 || msg.swipeId >= msg.swipes.length) msg.swipeId = 0;
+    var selected = msg.swipes[msg.swipeId];
+    if (!selected || typeof selected.content !== 'string') throw new TypeError('无效候选内容');
+    msg.content = selected.content;
+    msg.tavernRaw = selected.tavernRaw ?? selected.content;
+    msg.gameTime = selected.gameTime ?? '';
+    return msg;
+  }
+
+  function pushMessage(msgObj) {
+    if (!msgObj || typeof msgObj !== 'object' || Array.isArray(msgObj)) throw new TypeError('消息必须是对象');
     var d = load();
-    d.messages.push({ role: role, content: content, at: Date.now() });
+    d.messages.push(Object.assign({ at: Date.now() }, msgObj));
     save(d);
     return d;
+  }
+
+  function getTavernVars() {
+    return load().tavernVars;
+  }
+
+  function setTavernVars(vars) {
+    if (!vars || typeof vars !== 'object' || Array.isArray(vars)) throw new TypeError('酒馆变量必须是对象');
+    var d = load();
+    d.tavernVars = vars;
+    save(d, { bumpTime: false });
+    return d.tavernVars;
   }
 
   function setLastRaw(raw, gameTime) {
@@ -225,6 +273,7 @@
     if (!slot || slot.empty || !slot.data) return null;
     var data = clonePayload(slot.data);
     save(data);
+    notifyChatChanged();
     return data;
   }
 
@@ -282,6 +331,7 @@
     if (!data) return null;
     var out = clonePayload(data);
     save(out);
+    notifyChatChanged();
     return out;
   }
 
@@ -313,6 +363,10 @@
     clear: clear,
     hasProgress: hasProgress,
     push: push,
+    pushMessage: pushMessage,
+    normalizeAssistantSwipes: normalizeAssistantSwipes,
+    getTavernVars: getTavernVars,
+    setTavernVars: setTavernVars,
     setLastRaw: setLastRaw,
     setGalIdx: setGalIdx,
     loadSlots: loadSlots,

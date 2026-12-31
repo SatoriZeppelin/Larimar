@@ -40,7 +40,7 @@
     }
     return clock;
   }
-  function collect(route, {chatId, history: supplied, userText = ''}) {
+  function collect(route, {chatId, history: supplied, userText = '', phoneOnly = false}) {
     const records = [], times = [];
     const history = supplied ?? window.天青_save?.load().messages ?? [];
     const end = window.天青_phone?.getCurrentMainAsstIndex() ?? history.length - 1;
@@ -67,6 +67,7 @@
       clock = storyClock(msg, clock);
       const index = msg.memoryIndex ?? i;
       times[index] = minute(clock);
+      if (phoneOnly) return;
       const action = history[i - 1]?.role === 'user' ? history[i - 1].content : '';
       const full = i >= firstFull;
       const story = full ? builder.extractMainTurnFull(msg.content) : builder.extractMainTurnSummary(msg.content);
@@ -144,5 +145,16 @@
     render(lo);
     return messages;
   }
-  window.天青_memory = { inject, loadSettings, saveSettings };
+  function buildPhoneOnlyMemoryBlock(maxTokens) {
+    if (!Number.isFinite(maxTokens) || maxTokens < 0) throw new RangeError('手机记忆预算无效');
+    const model = window.天青_api.resolveConfig('main').model;
+    let block = '';
+    for (const text of collect('main', { phoneOnly: true })) {
+      const next = (block || '[手机互动记忆]') + '\n' + text;
+      if (window.天青_tokens.countMessage({ role: 'system', content: next }, model) > maxTokens) break;
+      block = next;
+    }
+    return block;
+  }
+  window.天青_memory = { buildPhoneOnlyMemoryBlock, inject, loadSettings, saveSettings };
 })();

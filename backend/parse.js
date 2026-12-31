@@ -10,6 +10,7 @@
       live: null,
       image: null,
       snapshot: '',
+      snapshotsRaw: '',
       variablesRaw: '',
       hooks: [],
       cgGens: [],
@@ -146,7 +147,7 @@
 
   /** 扫描已闭合的 <...>；忽略末尾半截标签 */
   function scanCompleteTags(zone, r) {
-    var cleanZone = stripCgThink(zone);
+    var cleanZone = stripCgThink(stripHidden(zone));
     var cgScene = null;
     var cgMeta = null;
     var bgScene = null;
@@ -157,6 +158,7 @@
       if (!inner) continue;
       var lower = inner.toLowerCase();
       if (isContainerTag(lower)) continue;
+      if (!inner.includes('|') && /^\/?(sumUp|pose|choices|talk|status|thinking|style|script|div|span|p|br|hr|details|summary|pre|code|ul|ol|li|table|tr|td|th|button|section|article|header|footer|a|strong|em|b|i|img|h[1-6])\b/i.test(inner)) continue;
       if (lower === 'cg_think' || lower === '/cg_think') continue;
 
       if (lower === '/cg') {
@@ -225,6 +227,92 @@
     return hooks;
   }
 
+  function stripHidden(text) {
+    return text.replace(/<(thinking|style|script)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '');
+  }
+
+  function formatChoices(text) {
+    var options = [];
+    for (var line of text.replace(/\[\s*\d+\s*\]/g, '\n').split(/\r?\n/)) {
+      var brackets = line.match(/\[[^\]]*\]/g);
+      for (var item of brackets ? brackets.map(x => x.slice(1, -1)) : [line]) {
+        var value = item.trim().replace(/^(?:\d+[.、:)：）]|[(（]\d+[)）]|[①-⑳•*-])\s*/, '').trim();
+        if (value && !/^(?:\d+|选项\s*[:：]?)$/.test(value)) options.push('[' + value + ']');
+      }
+    }
+    return options.join('');
+  }
+
+  function expressionFor(text) {
+    var registry = window.天青_expressions;
+    for (var [pattern, name] of [
+      [/生气|愤怒/, '真的很生气'], [/泪|哭/, '流泪'], [/脸红|害羞/, '害羞'],
+      [/惊讶|震惊/, '惊讶'], [/笑|高兴|眼睛一亮/, '高兴'], [/[?？]/, '疑问'], [/.*/, '微笑'],
+    ]) {
+      if (pattern.test(text) && registry[name]) return name;
+    }
+    return Object.keys(registry)[0];
+  }
+
+  function normalizeToSummerNight(raw, opts) {
+    var source = String(raw ?? '');
+    var root = source.match(/<summernight>[\s\S]*?<\/summernight>/i);
+    var text = stripHidden(root ? source.replace(root[0], '') : source);
+    var snapshot = text.match(/<sumUp\b[^>]*>([\s\S]*?)<\/sumUp\s*>/i)?.[1].trim() || '';
+    var choices = formatChoices(text.match(/<choices\b[^>]*>([\s\S]*?)<\/choices\s*>/i)?.[1] || '');
+    if (root) {
+      var body = root[0];
+      for (var [tag, value] of [['summernight_branches', choices], ['summernight_snapshots', snapshot]]) {
+        if (!value) continue;
+        var re = new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>', 'i');
+        var found = body.match(re);
+        if (found?.[1].trim()) continue;
+        var block = '<' + tag + '>' + value + '</' + tag + '>';
+        body = found ? body.replace(re, () => block) : body.replace(/<\/summernight>/i, end => block + end);
+      }
+      return source.replace(root[0], () => body);
+    }
+
+    text = text.replace(/<(sumUp|pose|status|choices)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, '')
+      .replace(/<\/?(?:talk|p|div|br)\b[^>]*>/gi, '\n').replace(/<\/?[a-z][^<>]*>/gi, '');
+    // 舞台只追加新模块，先缓存尚未结束的句子，避免半句占用整行。
+    if (opts?.partial) {
+      text = text.replace(/<[^<>]*$/, '').replace(/(?:「[^」]*|『[^』]*|“[^”]*)$/, '');
+      var tail = text.slice(text.lastIndexOf('\n') + 1);
+      if ((tail.match(/"/g) || []).length % 2) text = text.slice(0, text.lastIndexOf('"'));
+      text = text.replace(/[^。！？!?」』”"\n]*$/, '');
+    }
+    var lines = [];
+    function safe(line) {
+      return line.trim().replace(/\s*\r?\n\s*/g, ' ').replaceAll('<', '＜').replaceAll('>', '＞').replaceAll('|', '｜');
+    }
+    function narrate(line) {
+      for (var piece of line.split(/(?<=[。！？!?])/)) {
+        var clean = safe(piece);
+        if (clean && !/^[，。！？、：；,.!?;:]+$/.test(clean)) lines.push('<旁白|' + clean + '>');
+      }
+    }
+    for (var paragraph of text.split(/\r?\n/)) {
+      var offset = 0;
+      for (var quote of paragraph.matchAll(/「[^」]+」|『[^』]+』|“[^”]+”|"[^"\n]+"/g)) {
+        var before = paragraph.slice(offset, quote.index);
+        var speech = safe(quote[0].slice(1, -1));
+        if (/(你|制作人)[^。！？\n]{0,8}(说|道|问|回答)[:：，,]?\s*$/.test(before)) {
+          lines.push('<旁白|' + safe(before + quote[0]) + '>');
+        } else {
+          narrate(before);
+          if (speech) lines.push('<天青|' + expressionFor(before.slice(-24) + speech) + '|' + speech + '>');
+        }
+        offset = quote.index + quote[0].length;
+      }
+      narrate(paragraph.slice(offset));
+    }
+    if (!lines.length && opts?.partial) return '<summernight><summernight_maintext></summernight_maintext></summernight>';
+    return '<summernight><summernight_maintext>' + (lines.join('\n') || '<旁白|……>') +
+      '</summernight_maintext><summernight_branches>' + choices + '</summernight_branches>' +
+      '<summernight_snapshots>' + snapshot + '</summernight_snapshots></summernight>';
+  }
+
   function parseSummerNight(raw) {
     var r = emptyResult();
     r.format = 'summernight';
@@ -241,6 +329,7 @@
     if (br) r.choices = parseBranchesBlock(br[1]);
 
     var snap = body.match(/<summernight_snapshots>([\s\S]*?)<\/summernight_snapshots>/i);
+    if (snap) r.snapshotsRaw = snap[1].trim();
     if (snap) r.snapshot = snap[1].replace(/\s+/g, ' ').trim();
 
     var vars = body.match(
@@ -261,18 +350,21 @@
     r.format = 'summernight';
     r.partial = true;
     var full = String(raw || '');
+    var external = !/<summernight/i.test(full) && !'<summernight'.startsWith(full.trim().toLowerCase());
+    if (external) full = normalizeToSummerNight(full, { partial: true });
     var zoneInfo = extractMaintextZone(full);
     scanCompleteTags(zoneInfo.zone, r);
 
     var br = full.match(/<summernight_branches>([\s\S]*?)<\/summernight_branches>/i);
     if (br) r.choices = parseBranchesBlock(br[1]);
     var snap = full.match(/<summernight_snapshots>([\s\S]*?)<\/summernight_snapshots>/i);
+    if (snap) r.snapshotsRaw = snap[1].trim();
     if (snap) r.snapshot = snap[1].replace(/\s+/g, ' ').trim();
     var vars = full.match(/<summernight_variables>([\s\S]*?)<\/summernight_variables>/i);
     if (vars) r.variablesRaw = vars[1].trim();
 
     var rootClosed = /<\/summernight>/i.test(full);
-    r.complete = !!(zoneInfo.mainClosed || rootClosed);
+    r.complete = !external && !!(zoneInfo.mainClosed || rootClosed);
     return r;
   }
 
@@ -392,6 +484,7 @@
   }
 
   window.天青_parse = {
+    normalizeToSummerNight: normalizeToSummerNight,
     parseGal: parseGal,
     parseSummerNight: parseSummerNight,
     parseSummerNightPartial: parseSummerNightPartial,

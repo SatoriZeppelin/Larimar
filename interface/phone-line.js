@@ -453,8 +453,13 @@
 
   function stickerUrl(name) {
     var api = stickerApi();
-    if (api && api.getStickerUrl) return api.getStickerUrl(name);
-    return stickerMap()[name] || '';
+    var url = api && api.getStickerUrl ? api.getStickerUrl(name) : stickerMap()[name] || '';
+    return localAssetUrl(url);
+  }
+
+  function localAssetUrl(url) {
+    var assets = window.天青_asset_preload;
+    return assets ? assets.resolveUrl(url) : url;
   }
 
   function recentTabSvg() {
@@ -497,7 +502,7 @@
         esc(g.name) +
         '">';
       if (g.cover) {
-        html += '<img src="' + esc(g.cover) + '" alt="" />';
+        html += '<img src="' + esc(localAssetUrl(g.cover)) + '" alt="" />';
       } else {
         html += '<span class="tq-line__sticker-tab-fallback">' + esc(g.name.charAt(0)) + '</span>';
       }
@@ -517,7 +522,6 @@
         '</p>';
       return;
     }
-    var map = stickerMap();
     grid.innerHTML = keys
       .map(function (name) {
         return (
@@ -526,7 +530,7 @@
           '" title="' +
           esc(name) +
           '"><img src="' +
-          esc(map[name] || stickerUrl(name)) +
+          esc(stickerUrl(name)) +
           '" alt="' +
           esc(name) +
           '" loading="lazy" /></button>'

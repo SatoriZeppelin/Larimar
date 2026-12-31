@@ -342,6 +342,9 @@
       '<option value="openai"' +
       (protocol === 'openai' ? ' selected' : '') +
       '>OpenAI（Chat Completions）</option>' +
+      '<option value="openai-responses"' +
+      (protocol === 'openai-responses' ? ' selected' : '') +
+      '>OpenAI（Responses）</option>' +
       '<option value="claude"' +
       (protocol === 'claude' ? ' selected' : '') +
       '>Claude（Messages）</option>' +

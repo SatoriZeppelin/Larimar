@@ -308,7 +308,7 @@
       var raw = m.role === 'assistant' ? stripHiddenCgThink(m.content) : String(m.content || '');
       var c = raw.trim();
       if (!c) return;
-      out.push({ role: m.role, content: c, gameTime: m.gameTime, memoryIndex: m.memoryIndex ?? index });
+      out.push({ role: m.role, content: c, tavernRaw: m.tavernRaw, gameTime: m.gameTime, memoryIndex: m.memoryIndex ?? index });
     });
     return out;
   }
@@ -883,7 +883,8 @@
     if (personaDepth) depthItems.push(personaDepth);
 
     var userLine = String(userText || '').trim() || '（请根据当前状态继续演出下一轮）';
-    chatMsgs.push({ role: 'user', content: userLine, currentAction: true });
+    if (wiBuckets.tavernTurns) chatMsgs.push(...wiBuckets.tavernTurns);
+    else chatMsgs.push({ role: 'user', content: userLine, currentAction: true });
 
     injectDepthEntries(chatMsgs, depthItems);
 
@@ -1156,6 +1157,42 @@
     });
   }
 
+  function isTavernChatHistoryMode(preset) {
+    return (Array.isArray(preset?.tavernHelper?.scripts) && preset.tavernHelper.scripts.length > 0) ||
+      preset?.spreset != null || (Array.isArray(preset?.regexScripts) && preset.regexScripts.some(r =>
+        r && !r.disabled && (r.promptOnly || r.minDepth != null || r.maxDepth != null)));
+  }
+
+  function tavernTurns(history, userText, fixed, cfg) {
+    var count = m => window.天青_tokens.countMessage(m, cfg.model);
+    var left = fixed.reduce((n, m) => n - count(m), cfg.contextLength || 200000);
+    if (left < 0) throw new Error('预设和当前输入已超出上下文限制');
+    var turns = [{ role: 'user', content: defaultUserLine(userText), currentAction: true }];
+    for (var i = history.length - 1; i >= 0; i--) {
+      var m = history[i];
+      var turn = { role: m.role, content: m.tavernRaw || m.content };
+      if (!turn.content.trim()) continue;
+      left -= count(turn);
+      if (left < 0) break;
+      turns.push(turn);
+    }
+    return turns.reverse().filter(function (m, i) {
+      m.content = window.天青_regex.applyPromptMessage(m.content, m.role, turns.length - 1 - i);
+      return m.content.trim();
+    });
+  }
+
+  function squashMessages(messages, config) {
+    if (config?.enabled !== true || !messages.length) return messages;
+    var content = messages.map(function (m) {
+      var [before, after] = m.role === 'user' ? [config.user_prefix, config.user_suffix]
+        : m.role === 'assistant' ? [config.char_prefix, config.char_suffix]
+        : [config.prefix_system, config.suffix_system];
+      return (before || '') + m.content + (after || '');
+    }).join(config.squashed_separator_string ?? '\n');
+    return [{ role: normalizeRole(config.role), content }];
+  }
+
   /**
    * 组装 Chat Completion messages。
    * 正文来自：预设 / 提示词界面 / 角色世界书 / 用户设定（按插入位置）。
@@ -1214,38 +1251,39 @@
       relativeEntries.push(item);
     });
 
-    // 这里仅组装固定项；历史在变量替换后与手机事件共用同一份预算。
-    var history = [];
-    var buildFlags = {
-      sawWiBefore: false,
-      sawWiAfter: false,
-      personaPromptInjected: false,
-      chatInserted: false,
-    };
-    applyRelativePresetEntries(messages, relativeEntries, {
-      wi: wi,
-      stateBlock: stateBlock,
-      absolutePrompts: absolutePrompts,
-      history: history,
-      userText: userText,
-      includeHistory: true,
-      flags: buildFlags,
-      diag: diag,
-    });
-    finalizePresetShell(messages, {
-      wi: wi,
-      stateBlock: stateBlock,
-      absolutePrompts: absolutePrompts,
-      history: history,
-      userText: userText,
-      flags: buildFlags,
-      diag: diag,
-    });
+    var helper = window.天青_tavernHelper;
+    var tavern = isTavernChatHistoryMode(preset);
+    var cfg = tavern && window.天青_api.resolveConfig('main');
+    for (var p of helper?.getInjectedPrompts() || []) {
+      if (p.position === 'none') continue;
+      absolutePrompts.push(p);
+    }
+    if (tavern && !opts.skipPhoneEvents) {
+      var phone = window.天青_memory.buildPhoneOnlyMemoryBlock(Math.min(2048, cfg.contextLength / 10));
+      if (phone) {
+        if (relativeEntries.some(e => (e.identifier || e.id) === 'worldInfoAfter')) wi.after.push({ content: phone });
+        else absolutePrompts.push({ role: 'system', content: phone, depth: savedHistory.length + 1 });
+      }
+    }
+
+    function assemble(diagnostics) {
+      var list = [];
+      var ctx = {
+        wi, stateBlock, absolutePrompts, history: [], userText, includeHistory: true,
+        flags: { sawWiBefore: false, sawWiAfter: false, personaPromptInjected: false, chatInserted: false },
+        diag: diagnostics,
+      };
+      applyRelativePresetEntries(list, relativeEntries, ctx);
+      finalizePresetShell(list, ctx);
+      return list;
+    }
+    if (tavern) wi.tavernTurns = tavernTurns(savedHistory, userText, assemble(), cfg);
+    messages = assemble(diag);
 
     var hasUser = messages.some(function (m) {
       return m && m.role === 'user';
     });
-    if (!hasUser) {
+    if (!hasUser && !tavern) {
       messages.push({
         role: 'user',
         content: defaultUserLine(userText),
@@ -1283,13 +1321,20 @@
         ? window.天青_stat_data.substituteStatDataMacros
         : null;
 
+    var lastChar = savedHistory.findLast(m => m.role === 'assistant');
+    var macros = {
+      nest: preset?.spreset?.MacroNest !== false,
+      lastMessage: userText, lastUserMessage: userText, lastCharMessage: lastChar?.tavernRaw || lastChar?.content || '',
+    };
     var result = messages.map(function (m) {
-      var content = m.content;
+      var content = window.天青_tavernMacros?.substitute(m.content, macros) ?? m.content;
       if (substitute && content != null && content !== '') {
         content = substitute(content);
       }
       return { role: m.role, content: content };
     });
+    helper?.consumeOneShotPrompts();
+    if (tavern) return squashMessages(result.filter(m => m.content.trim()), preset?.spreset?.ChatSquash);
     if (opts.skipPhoneEvents) return result;
     return window.天青_memory.inject(result, 'main', {
       history: savedHistory, userText: userText,
@@ -1640,6 +1685,7 @@
   }
 
   window.天青_prompt_builder = {
+    isTavernChatHistoryMode: isTavernChatHistoryMode,
     buildChatMessages: buildChatMessages,
     buildLineChatMessages: buildLineChatMessages,
     buildLineHookChatMessages: buildLineHookChatMessages,

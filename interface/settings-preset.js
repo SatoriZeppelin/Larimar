@@ -144,7 +144,7 @@
     var api = preset();
     if (!api) return;
     if (window.天青_settings_regex && window.天青_settings_regex.flushOpen) {
-      window.天青_settings_regex.flushOpen();
+      if (!window.天青_settings_regex.flushOpen()) return;
     }
     flushOpenFields();
     var p = working();
@@ -213,6 +213,7 @@
   }
 
   function notifyRegex() {
+    window.天青_settings_tavern_helper?.render();
     if (window.天青_settings_regex && window.天青_settings_regex.renderList) {
       window.天青_settings_regex.renderList();
     }
@@ -889,7 +890,8 @@
         var nameHint = String(file.name || '').replace(/\.json$/i, '');
         var merged = api.importAuto(text, { nameHint: nameHint });
         var n = (merged.prompts && merged.prompts.length) || 0;
-        var rx = (merged.regexScripts && merged.regexScripts.length) || 0;
+        var rx = merged.regexScripts?.length || 0;
+        var helpers = merged.tavernHelper?.scripts?.length || 0;
         draft = cloneData(api.load());
         dirty = false;
         expandedId = null;
@@ -900,9 +902,7 @@
           '已解析预设「' +
             (merged.name || nameHint || '未命名') +
             '」' +
-            (n ? '（' + n + ' 条提示词' : '') +
-            (rx ? (n ? '，' : '（') + rx + ' 条正则' : '') +
-            (n || rx ? '）' : ''),
+            '（' + n + ' 条提示词，' + rx + ' 条正则，' + helpers + ' 个酒馆助手脚本）',
         );
       } catch (err) {
         console.warn('[天青 预设] import', err);

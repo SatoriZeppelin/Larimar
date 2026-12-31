@@ -6,6 +6,30 @@
   var CACHE_NAME = 'tq-plus-assets-v2';
   var MANIFEST_KEY = 'tq_plus_asset_manifest_v2';
   var CONCURRENCY = 5;
+  var blobUrlMap = new Map();
+  var stickerUrls = new Set();
+  var mediaTypes = new Map();
+
+  function resolveUrl(url) {
+    return blobUrlMap.get(url) || url;
+  }
+
+  function expectedBlobType(url) {
+    return stickerUrls.has(url) ? 'image/' : mediaTypes.get(url);
+  }
+
+  function validateAssetBlob(url, blob) {
+    var expected = expectedBlobType(url);
+    if (!blob.size || (expected && !blob.type.toLowerCase().startsWith(expected))) {
+      throw new Error('资源类型或内容无效: ' + url);
+    }
+  }
+
+  function rememberAssetBlob(url, blob) {
+    if (!expectedBlobType(url) || blobUrlMap.has(url)) return;
+    validateAssetBlob(url, blob);
+    blobUrlMap.set(url, URL.createObjectURL(blob));
+  }
 
   function uniqueUrls(list) {
     var seen = {};
@@ -30,17 +54,25 @@
       });
   }
 
-  /** 启动必载：立绘 + 背景 + 主菜单图（解决切换延迟） */
+  /** 启动必载：立绘 + 背景 + 主菜单图 + 表情包 */
   function collectAssetUrls() {
     var urls = [];
     urls = urls.concat(urlsFromMap(window.天青_expressions));
     urls = urls.concat(urlsFromMap(window.天青_backgrounds));
+    stickerUrls = new Set(urlsFromMap(window.天青_stickers));
+    urls = urls.concat(Array.from(stickerUrls));
     if (window.天青_system && window.天青_system.titleBackground) {
       urls.push(window.天青_system.titleBackground);
     }
     if (window.天青_system && window.天青_system.icon) {
       urls.push(window.天青_system.icon);
     }
+    mediaTypes = new Map();
+    if (window.天青_system) {
+      if (window.天青_system.communityQr) mediaTypes.set(window.天青_system.communityQr, 'image/png');
+      if (window.天青_system.titleBgm) mediaTypes.set(window.天青_system.titleBgm, 'audio/mpeg');
+    }
+    urls = urls.concat(Array.from(mediaTypes.keys()));
     return uniqueUrls(urls);
   }
 
@@ -62,70 +94,33 @@
   }
 
   function writeManifest(urls) {
-    try {
-      localStorage.setItem(
-        MANIFEST_KEY,
-        JSON.stringify({
-          cache: CACHE_NAME,
-          count: urls.length,
-          urls: urls.slice(),
-          updatedAt: Date.now(),
-        }),
-      );
-    } catch (e) {}
+    localStorage.setItem(
+      MANIFEST_KEY,
+      JSON.stringify({
+        cache: CACHE_NAME,
+        count: urls.length,
+        urls: urls.slice(),
+        updatedAt: Date.now(),
+      }),
+    );
   }
 
   async function openCache() {
-    if (!supportsCache()) return null;
-    try {
-      return await caches.open(CACHE_NAME);
-    } catch (e) {
-      return null;
-    }
+    if (!supportsCache()) throw new Error('当前环境不支持 CacheStorage');
+    return caches.open(CACHE_NAME);
   }
 
   async function cachedUrlSet(cache, urls) {
     var have = {};
-    if (!cache) return have;
-    await Promise.all(
-      urls.map(async function (url) {
-        try {
-          var hit = await cache.match(url, { ignoreSearch: false });
-          if (hit) have[url] = true;
-        } catch (e) {}
-      }),
-    );
-    return have;
-  }
-
-  function decodeImage(url) {
-    return new Promise(function (resolve) {
-      var settled = false;
-      var img = new Image();
-      var timer = setTimeout(function () {
-        finish();
-      }, 8000);
-
-      function finish() {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        img.onload = null;
-        img.onerror = null;
-        resolve();
+    await mapPool(urls, CONCURRENCY, async function (url) {
+      var hit = await cache.match(url, { ignoreSearch: false });
+      if (!hit) return;
+      if (expectedBlobType(url) && !blobUrlMap.has(url)) {
+        rememberAssetBlob(url, await hit.blob());
       }
-
-      img.decoding = 'async';
-      img.onload = function () {
-        if (img.decode) {
-          img.decode().then(finish).catch(finish);
-        } else finish();
-      };
-      img.onerror = finish;
-      img.src = url;
-      /* 缓存命中时往往同步 complete，不会再触发 onload → 会永远卡在「预热立绘」 */
-      if (img.complete) finish();
+      have[url] = true;
     });
+    return have;
   }
 
   async function fetchIntoCache(cache, url) {
@@ -134,32 +129,12 @@
       credentials: 'omit',
       cache: 'default',
     });
-    if (!res || !res.ok) {
-      /* 部分图床无 CORS：退回 Image，仅写入浏览器 HTTP 缓存 */
-      await decodeImage(url);
-      return { ok: false, bytes: 0 };
-    }
-    var clone = res.clone();
-    var len = parseInt(res.headers.get('content-length') || '0', 10) || 0;
-    if (!len) {
-      try {
-        var buf = await res.arrayBuffer();
-        len = buf.byteLength || 0;
-        if (cache) {
-          await cache.put(url, new Response(buf, { status: 200, headers: clone.headers }));
-        }
-        return { ok: true, bytes: len };
-      } catch (e) {
-        await decodeImage(url);
-        return { ok: false, bytes: 0 };
-      }
-    }
-    if (cache) {
-      try {
-        await cache.put(url, clone);
-      } catch (e) {}
-    }
-    return { ok: true, bytes: len };
+    if (!res.ok) throw new Error('资源下载失败 HTTP ' + res.status + ': ' + url);
+    var blob = await res.blob();
+    validateAssetBlob(url, blob);
+    await cache.put(url, new Response(blob, { status: 200, headers: res.headers }));
+    rememberAssetBlob(url, blob);
+    return { bytes: blob.size };
   }
 
   function mapPool(items, limit, worker) {
@@ -226,7 +201,8 @@
       manifest.cache === CACHE_NAME &&
       Array.isArray(manifest.urls) &&
       manifest.count === total &&
-      manifest.urls.length === total;
+      manifest.urls.length === total &&
+      urls.every(function (url) { return manifest.urls.indexOf(url) >= 0; });
 
     /* 本地已齐：直接完成，不再预热立绘 */
     if (!missing.length && manifestOk) {
@@ -234,22 +210,19 @@
         pct: 100,
         done: total,
         total: total,
-        loadedBytes: total,
-        totalBytes: total,
+        loadedBytes: 0,
+        totalBytes: 0,
         phase: 'done',
         label: '加载完成',
       });
       return { total: total, missing: 0, cached: cachedCount };
     }
 
-    var TOTAL_ASSET_BYTES = 157134390; /* 启动必载 108 个资源实测总大小（149.9 MB） */
     var done = cachedCount;
     var loadedBytes = 0;
-    var avgPerItem = total ? TOTAL_ASSET_BYTES / total : 0;
+    var failures = [];
 
     function reportDownload() {
-      var estLoaded = Math.min(TOTAL_ASSET_BYTES, loadedBytes + cachedCount * avgPerItem);
-      if (done === total) estLoaded = TOTAL_ASSET_BYTES;
       /* 百分比 = 已就绪条目 / 全部条目（含启动时已在缓存里的） */
       var pct = total ? Math.round((done / total) * 100) : 100;
       if (pct > 100) pct = 100;
@@ -258,8 +231,8 @@
         pct: pct,
         done: done,
         total: total,
-        loadedBytes: estLoaded,
-        totalBytes: TOTAL_ASSET_BYTES,
+        loadedBytes: loadedBytes,
+        totalBytes: 0,
         phase: 'download',
         label: '资源下载中',
       });
@@ -270,28 +243,25 @@
     await mapPool(missing, CONCURRENCY, async function (url) {
       try {
         var r = await fetchIntoCache(cache, url);
-        if (r.bytes > 0) {
-          loadedBytes += r.bytes;
-        } else {
-          loadedBytes += avgPerItem;
-        }
+        loadedBytes += r.bytes;
+        done += 1;
+        reportDownload();
       } catch (e) {
-        try {
-          await decodeImage(url);
-        } catch (e2) {}
-        loadedBytes += avgPerItem;
+        failures.push(e);
+        console.warn('[SummerNight Plus] 资源缓存失败', url, e);
       }
-      done += 1;
-      reportDownload();
     });
+    if (failures.length) {
+      throw new AggregateError(failures, failures.length + ' 个资源缓存失败，请重试');
+    }
 
     writeManifest(urls);
     emit({
       pct: 100,
       done: total,
       total: total,
-      loadedBytes: TOTAL_ASSET_BYTES,
-      totalBytes: TOTAL_ASSET_BYTES,
+      loadedBytes: loadedBytes,
+      totalBytes: 0,
       phase: 'done',
       label: '加载完成',
     });
@@ -311,7 +281,7 @@
         if (pctEl) pctEl.textContent = pct + '%';
         if (barEl) barEl.style.width = pct + '%';
         if (statusEl) {
-          if (p.phase === 'download' && (p.totalBytes || p.loadedBytes)) {
+          if (p.phase === 'download' && p.totalBytes) {
             statusEl.textContent =
               (p.label || '资源下载中') +
               ' ' +
@@ -362,15 +332,16 @@
     } catch (e) {
       console.warn('[SummerNight Plus] 资源预加载失败，继续进入', e);
       if (ui) {
-        ui.update({ pct: 100, phase: 'done', label: '加载完成（部分资源稍后补齐）' });
+        ui.update({ phase: 'error', label: '部分资源缓存失败，请刷新重试' });
       }
-      return null;
+      throw e;
     } finally {
       if (ui) ui.hide();
     }
   }
 
   window.天青_asset_preload = {
+    resolveUrl: resolveUrl,
     collectAssetUrls: collectAssetUrls,
     ensureAssets: ensureAssets,
     runBootPreload: runBootPreload,

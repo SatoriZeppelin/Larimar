@@ -9439,7 +9439,31 @@ html.tq-cg-hide-fab #stage.is-cg-view .gal-phone-fab {
 #settings-panel #regex-list .regex-card-title { flex: 1 1 120px; }
 #settings-panel #regex-list .regex-scope { background: #559eda24; }
 #settings-panel #regex-list input[data-scope][type=number] { width: 6em; }
-#gal-toolbar #btn-gal-tavern { width: auto; white-space: nowrap; }
+#stage .stage-tavern-mark {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: #dbe9f6;
+  background: rgba(15, 32, 47, .6);
+  border: 1px solid rgba(182, 230, 255, .5);
+  border-radius: 6px;
+  opacity: .25;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity .18s, color .18s, background .18s;
+}
+#stage .stage-tavern-mark:hover,
+#stage .stage-tavern-mark:focus-visible {
+  opacity: .9;
+  color: #b8f4ff;
+  background: rgba(24, 93, 115, .85);
+}
+#stage.is-cg-view .stage-tavern-mark { display: none; }
 #settings-pane-tavern-helper, #th-dialog {
   color: #dfebfb;
   font-size: 14px;

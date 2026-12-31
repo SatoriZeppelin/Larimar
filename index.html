@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Noto+Serif+SC:wght@500;600;700&family=ZCOOL+QingKe+HuangYou&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="interface/stage.css?v=20261231bgm" />
+    <link rel="stylesheet" href="interface/stage.css?v=20261231tavern" />
     <link rel="stylesheet" href="interface/community-pass.css?v=20261231a" />
     <link rel="stylesheet" href="interface/image-viewer.css?v=20260911a" />
     <link rel="stylesheet" href="interface/phone.css?v=20260720j" />
@@ -164,6 +164,11 @@
           <span class="gal-gen-spinner" aria-hidden="true"></span>
           <span class="gal-gen-label">正在生成正文</span>
         </div>
+        <button type="button" id="btn-gal-tavern" class="stage-tavern-mark" title="酒馆面板（原始输出 / HTML卡片）" aria-label="酒馆面板（原始输出 / HTML卡片）" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 5l-4 14"/>
+          </svg>
+        </button>
       </div>
       <div id="dialogue">
         <div id="tq-swipe-bar" aria-label="候选回复控制"></div>
@@ -202,7 +207,6 @@
                 <path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
               </svg>
             </button>
-            <button type="button" class="gal-tb-btn gal-tb-text" id="btn-gal-tavern" aria-haspopup="dialog">酒馆面板</button>
             <button
               type="button"
               class="gal-tb-btn gal-tb-text"
@@ -1800,7 +1804,7 @@
     <script src="backend/chat.js?v=20260912a"></script>
     <script src="backend/hooks.js?v=20260911c"></script>
 
-    <script src="interface/stage.js?v=20260910p"></script>
+    <script src="interface/stage.js?v=20261231tavern"></script>
     <script src="interface/phone-apps.js?v=20260904b"></script>
     <script src="interface/phone-line-room-tools.js?v=20260909b"></script>
     <script src="interface/phone-line.js?v=20261230a"></script>
@@ -1821,7 +1825,7 @@
     <script src="interface/settings-api.js?v=20260912d"></script>
     <script src="interface/settings-preset.js"></script>
     <script src="interface/settings-regex.js"></script>
-    <script src="interface/settings-tavern-helper.js"></script>
+    <script src="interface/settings-tavern-helper.js?v=20261231tavern"></script>
     <script src="interface/settings-prompt.js?v=20260911b"></script>
     <script src="interface/settings-variable.js?v=20260903a"></script>
     <script src="backend/variable-commands.js?v=20260902g"></script>

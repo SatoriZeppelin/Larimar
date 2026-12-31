@@ -258,6 +258,27 @@
     }
   });
 
+  function buildPanelDocument(html) {
+    const head = '<meta charset="utf-8"><style>' +
+      'html,body{background:#0d1520;color:#dbe9f6;font-family:system-ui,sans-serif;line-height:1.65}' +
+      'body{margin:0;padding:12px;overflow-wrap:anywhere}img{max-width:100%}' +
+      '.th-raw{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}</style>' +
+      '<script>(' + panelBootstrap.toString() + ')();</script>';
+    const isMarkup = /<!doctype\s+html\b|<(?:html|head|body|style|script|div|details|summary|table|section|article|main|header|footer|aside|nav|p|h[1-6]|ul|ol|li|blockquote|pre|form|button|img|svg|link|meta|span|br|hr|strong|em|a)(?=[\s/>])/i.test(html);
+    if (!isMarkup) {
+      const rawView = el('pre', html, 'th-raw');
+      return '<!doctype html><html><head>' + head + '</head><body>' + rawView.outerHTML + '</body></html>';
+    }
+    if (/<head(?:\s[^>]*)?>/i.test(html)) {
+      return html.replace(/<head(?:\s[^>]*)?>/i, tag => tag + head);
+    }
+    if (/<html(?:\s[^>]*)?>/i.test(html)) {
+      return html.replace(/<html(?:\s[^>]*)?>/i, tag => tag + '<head>' + head + '</head>');
+    }
+    return '<!doctype html><html><head>' + head + '</head><body>' +
+      html.replace(/^\s*<!doctype\s+html[^>]*>/i, '') + '</body></html>';
+  }
+
   function openStage() {
     const dialog = el('dialog');
     dialog.id = 'th-dialog';
@@ -281,8 +302,7 @@
       const frame = el('iframe');
       frame.title = '本轮酒馆美化';
       frame.setAttribute('sandbox', 'allow-scripts');
-      frame.srcdoc = `<!doctype html><head><script>(${panelBootstrap})();</script>` +
-        '<meta charset="utf-8"><style>body{color:#e5effa;overflow-wrap:anywhere}img{max-width:100%}</style></head>' + html;
+      frame.srcdoc = buildPanelDocument(html);
       dialog.append(frame);
     } else dialog.append(el('p', '本轮暂无酒馆美化内容'));
     dialog.onclose = () => dialog.remove();
@@ -322,6 +342,7 @@
       await helper().reloadAll();
       refresh();
     });
+    button($('th-tools'), '查看本轮酒馆面板', openStage);
     button($('th-tools'), '重载全部脚本', () => helper().reloadAll());
     button($('th-tools'), '导入脚本 (.json/.js)', () => $('th-file').click());
     button($('th-tools'), '新建全局脚本', () => addGlobal([{ name: '新脚本', content: '' }], true));

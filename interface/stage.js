@@ -1087,6 +1087,7 @@
     return !!(
       target.closest('#btn-gear') ||
       target.closest('#btn-cg-swap') ||
+      target.closest('#btn-gal-tavern') ||
       target.closest('#gal-toolbar-dock') ||
       target.closest('#gal-log-panel') ||
       target.closest('#gal-phone-fab') ||
